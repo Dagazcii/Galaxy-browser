@@ -1,0 +1,9 @@
+Ícono de Orión (orbe de cristal con la constelación de Orión)
+
+icon_full.svg   ícono completo (tienda y versión heredada)
+icon_round.svg  versión redonda
+foreground.svg / background.svg / monochrome.svg   capas del ícono adaptable
+orion_store_512.png   imagen de 512 px para Google Play
+
+Para regenerar: python3 make_svgs.py && python3 render.py (necesita playwright + chromium).
+Los PNG finales están en app/src/main/res/mipmap-*.

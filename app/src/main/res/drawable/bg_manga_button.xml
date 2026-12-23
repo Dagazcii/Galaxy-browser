@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Botón manga: al presionar la tarjeta se hunde sobre su sombra -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <layer-list>
+            <item android:left="3dp" android:top="3dp">
+                <shape android:shape="rectangle">
+                    <solid android:color="@color/shadow" />
+                    <corners android:radius="4dp" />
+                </shape>
+            </item>
+            <item android:right="3dp" android:bottom="3dp">
+                <shape android:shape="rectangle">
+                    <solid android:color="@color/surface_selected" />
+                    <stroke android:width="2dp" android:color="@color/outline" />
+                    <corners android:radius="4dp" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+    <item>
+        <layer-list android:enterFadeDuration="0">
+            <item android:left="3dp" android:top="3dp">
+                <shape android:shape="rectangle">
+                    <solid android:color="@color/shadow" />
+                    <corners android:radius="4dp" />
+                </shape>
+            </item>
+            <item android:right="3dp" android:bottom="3dp">
+                <shape android:shape="rectangle">
+                    <solid android:color="@color/surface" />
+                    <stroke android:width="2dp" android:color="@color/outline" />
+                    <corners android:radius="4dp" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+</selector>

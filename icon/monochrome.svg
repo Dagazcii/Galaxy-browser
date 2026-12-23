@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+  <linearGradient id="bgInk" x1="0.1" y1="0" x2="0.9" y2="1">
+    <stop offset="0" stop-color="#3A2C24"/>
+    <stop offset="0.55" stop-color="#17110E"/>
+    <stop offset="1" stop-color="#080605"/>
+  </linearGradient>
+  <radialGradient id="bgGlow" cx="0.5" cy="1.05" r="0.75">
+    <stop offset="0" stop-color="#D9202B" stop-opacity="0.55"/>
+    <stop offset="0.55" stop-color="#D9202B" stop-opacity="0.10"/>
+    <stop offset="1" stop-color="#D9202B" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="bgVignette" cx="0.5" cy="0.45" r="0.75">
+    <stop offset="0.55" stop-color="#000" stop-opacity="0"/>
+    <stop offset="1" stop-color="#000" stop-opacity="0.55"/>
+  </radialGradient>
+
+  <linearGradient id="bezel" x1="0.12" y1="0.05" x2="0.88" y2="0.95">
+    <stop offset="0" stop-color="#FFF6DC"/>
+    <stop offset="0.22" stop-color="#E6C27A"/>
+    <stop offset="0.48" stop-color="#8E6B33"/>
+    <stop offset="0.72" stop-color="#E9CD92"/>
+    <stop offset="1" stop-color="#4B3516"/>
+  </linearGradient>
+  <linearGradient id="bezelInner" x1="0.9" y1="0.95" x2="0.1" y2="0.05">
+    <stop offset="0" stop-color="#F1D9A0"/>
+    <stop offset="0.5" stop-color="#5A4120"/>
+    <stop offset="1" stop-color="#2A1D0C"/>
+  </linearGradient>
+
+  <radialGradient id="orbFill" cx="0.38" cy="0.33" r="0.85">
+    <stop offset="0" stop-color="#34466A"/>
+    <stop offset="0.45" stop-color="#16203A"/>
+    <stop offset="0.8" stop-color="#080C18"/>
+    <stop offset="1" stop-color="#03050A"/>
+  </radialGradient>
+  <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.62"/>
+    <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+  </linearGradient>
+  <radialGradient id="lowGlow" cx="0.5" cy="0.5" r="0.5">
+    <stop offset="0" stop-color="#FF4A3D" stop-opacity="0.55"/>
+    <stop offset="1" stop-color="#D9202B" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="rim" x1="0.1" y1="0.1" x2="0.9" y2="0.9">
+    <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.55"/>
+    <stop offset="0.45" stop-color="#FFFFFF" stop-opacity="0"/>
+    <stop offset="1" stop-color="#9DB8FF" stop-opacity="0.35"/>
+  </linearGradient>
+
+  <radialGradient id="glowRed"><stop offset="0" stop-color="#FF6A55" stop-opacity="1"/><stop offset="0.4" stop-color="#E5303A" stop-opacity="0.7"/><stop offset="1" stop-color="#D9202B" stop-opacity="0"/></radialGradient>
+  <radialGradient id="glowWhite"><stop offset="0" stop-color="#FFF4DA" stop-opacity="0.95"/><stop offset="0.35" stop-color="#FFE2A8" stop-opacity="0.40"/><stop offset="1" stop-color="#FFE2A8" stop-opacity="0"/></radialGradient>
+  <radialGradient id="glowBlue"><stop offset="0" stop-color="#E4F1FF" stop-opacity="0.95"/><stop offset="0.35" stop-color="#9CC8FF" stop-opacity="0.45"/><stop offset="1" stop-color="#9CC8FF" stop-opacity="0"/></radialGradient>
+
+  <filter id="blurShadow" x="-30%" y="-100%" width="160%" height="300%"><feGaussianBlur stdDeviation="16"/></filter>
+  <filter id="blurSoft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9"/></filter>
+  <filter id="blurTiny" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.2"/></filter>
+  <clipPath id="orbClip"><circle r="268"/></clipPath>
+</defs>
+<g transform="translate(512 506) scale(0.99)"><circle r="290" fill="none" stroke="#000" stroke-width="30"/><line x1="0" y1="-192" x2="-100" y2="-150" stroke="#000" stroke-width="9" stroke-linecap="round"/><line x1="0" y1="-192" x2="96" y2="-138" stroke="#000" stroke-width="9" stroke-linecap="round"/><line x1="-100" y1="-150" x2="-54" y2="-12" stroke="#000" stroke-width="9" stroke-linecap="round"/><line x1="96" y1="-138" x2="54" y2="18" stroke="#000" stroke-width="9" stroke-linecap="round"/><line x1="-54" y1="-12" x2="0" y2="3" stroke="#000" stroke-width="9" stroke-linecap="round"/><line x1="0" y1="3" x2="54" y2="18" stroke="#000" stroke-width="9" stroke-linecap="round"/><line x1="-54" y1="-12" x2="-88" y2="138" stroke="#000" stroke-width="9" stroke-linecap="round"/><line x1="54" y1="18" x2="92" y2="152" stroke="#000" stroke-width="9" stroke-linecap="round"/><circle cx="-100" cy="-150" r="20" fill="#000"/><circle cx="96" cy="-138" r="15" fill="#000"/><circle cx="0" cy="-192" r="14" fill="#000"/><circle cx="-54" cy="-12" r="18" fill="#000"/><circle cx="0" cy="3" r="20" fill="#000"/><circle cx="54" cy="18" r="18" fill="#000"/><circle cx="-88" cy="138" r="15" fill="#000"/><circle cx="92" cy="152" r="21" fill="#000"/></g></svg>

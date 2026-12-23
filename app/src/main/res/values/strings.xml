@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">orion</string>
+    <string name="hint_search">Buscar o escribir URL</string>
+    <string name="home">Inicio</string>
+    <string name="tabs">Pestañas</string>
+    <string name="more">Más opciones</string>
+    <string name="new_tab">Nueva pestaña</string>
+    <string name="close_all_tabs">Cerrar todas</string>
+    <string name="favorites">Favoritos</string>
+    <string name="history">Historial</string>
+    <string name="settings">Ajustes</string>
+    <string name="share">Compartir página</string>
+    <string name="reload">Recargar</string>
+    <string name="back">Atrás</string>
+    <string name="forward">Adelante</string>
+    <string name="desktop_site">Sitio de escritorio</string>
+    <string name="mobile_site">Sitio móvil</string>
+    <string name="find_in_page">Buscar en la página</string>
+    <string name="clear_data">Borrar datos de navegación</string>
+    <string name="no_history">No hay historial</string>
+    <string name="no_favorites">No tienes favoritos</string>
+    <string name="tab_limit_reached">Límite de pestañas alcanzado (20). Cierra alguna primero.</string>
+</resources>

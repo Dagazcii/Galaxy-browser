@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Paleta manga (noche): tinta oscura, papel tenue y acento rojo más brillante -->
+    <color name="primary">#E5484F</color>
+    <color name="primary_container">#3A2A26</color>
+    <color name="on_primary">#FFFFFF</color>
+    <color name="background">#1A1512</color>
+    <color name="surface">#26201C</color>
+    <color name="surface_selected">#3A3129</color>
+    <color name="surface_variant">#302823</color>
+    <color name="text">#F5EEDC</color>
+    <color name="text_secondary">#B8AC96</color>
+    <color name="outline">#8C8170</color>
+    <color name="shadow">#000000</color>
+    <color name="chrome_bg">#1A1512</color>
+    <color name="chrome_elevated">#26201C</color>
+    <color name="danger">#E5484F</color>
+    <color name="success">#4ADE80</color>
+    <color name="ic_launcher_background">#E5484F</color>
+    <color name="primary_inverse">#F5EEDC</color>
+    <color name="scrim">#CC000000</color>
+</resources>

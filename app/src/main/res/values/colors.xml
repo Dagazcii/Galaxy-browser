@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Paleta manga: papel crema, tinta casi negra y acento rojo -->
+    <color name="primary">#D9202B</color>
+    <color name="primary_container">#F0E8D2</color>
+    <color name="on_primary">#FFFFFF</color>
+    <color name="background">#F5EEDC</color>
+    <color name="surface">#FAF6EA</color>
+    <color name="surface_selected">#EADFC4</color>
+    <color name="surface_variant">#F0E8D2</color>
+    <color name="text">#1A1512</color>
+    <color name="text_secondary">#6B6359</color>
+    <color name="outline">#1A1512</color>
+    <color name="shadow">#1A1512</color>
+    <color name="chrome_bg">#F5EEDC</color>
+    <color name="chrome_elevated">#FAF6EA</color>
+    <color name="danger">#D9202B</color>
+    <color name="success">#1F6B3A</color>
+    <color name="ic_launcher_background">#D9202B</color>
+    <color name="primary_inverse">#1A1512</color>
+    <color name="scrim">#99000000</color>
+    <!-- Colores de acento elegibles en Personalización -->
+    <color name="accent_red">#D9202B</color>
+    <color name="accent_blue">#1F4FD8</color>
+    <color name="accent_amber">#F5A400</color>
+    <color name="accent_sky">#8BBFD0</color>
+</resources>

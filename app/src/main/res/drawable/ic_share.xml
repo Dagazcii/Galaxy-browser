@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp" android:height="22dp"
+    android:viewportWidth="24" android:viewportHeight="24"
+    android:tint="@color/text">
+    <!-- Imagen genérica: tres nodos conectados (válido como SVG de compartir) -->
+    <path android:strokeColor="@color/text" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M6,12 L18,5" />
+    <path android:strokeColor="@color/text" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M6,12 L18,19" />
+    <path android:fillColor="@color/text"
+        android:pathData="M6,9.5 a2.5,2.5 0 1 0 0,5 a2.5,2.5 0 1 0 0,-5" />
+    <path android:fillColor="@color/text"
+        android:pathData="M18,2.5 a2.5,2.5 0 1 0 0,5 a2.5,2.5 0 1 0 0,-5" />
+    <path android:fillColor="@color/text"
+        android:pathData="M18,16.5 a2.5,2.5 0 1 0 0,5 a2.5,2.5 0 1 0 0,-5" />
+</vector>
