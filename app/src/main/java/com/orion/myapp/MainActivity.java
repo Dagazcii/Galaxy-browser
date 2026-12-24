@@ -67,51 +67,60 @@ public class MainActivity extends Activity {
 
     @Override
     protected void attachBaseContext(android.content.Context newBase) {
+        activityBase = newBase;
         super.attachBaseContext(ThemeHelper.wrap(newBase));
     }
 
-    private static final String HOME = "https://duckduckgo.com";
-    private static final String PREFS = "orion_prefs";
-    private static final String KEY_SESSION = "session_v2";
+    /** Contexto original de la actividad: PrintManager no funciona con el del tema forzado. */
+    private android.content.Context activityBase;
 
-    private static final String KEY_SEARCH_ENGINE = "search_engine";
+    static final String HOME = "https://duckduckgo.com";
+    static final String PREFS = "orion_prefs";
+    static final String KEY_SESSION = "session_v2";
 
-    private BackgroundManager bgManager;
-    private FavoritesManager favorites;
-    private AdBlockManager adBlock;
-    private HistoryManager history;
-    private SitePermissionsManager sitePerms;
-    private CosmeticFilterManager cosmetic;
-    private DownloadsTracker downloads;
-    private final ExecutorService io = Executors.newSingleThreadExecutor(new java.util.concurrent.ThreadFactory() {
+    static final String KEY_SEARCH_ENGINE = "search_engine";
+
+    BackgroundManager bgManager;
+    FavoritesManager favorites;
+    AdBlockManager adBlock;
+    HistoryManager history;
+    final TabsPanel tabsPanel = new TabsPanel(this);
+    final VideoController videos = new VideoController(this);
+    Suggestions suggestions;
+    SitePermissionsManager sitePerms;
+    CosmeticFilterManager cosmetic;
+    DownloadsTracker downloads;
+    final ExecutorService io = Executors.newSingleThreadExecutor(new java.util.concurrent.ThreadFactory() {
         @Override public Thread newThread(Runnable r) {
             Thread t = new Thread(r, "orion-download");
             t.setDaemon(true);
             return t;
         }
     });
-    private boolean chromeHidden;
-    private int lastScrollY;
-    private float lastTouchX;
-    private float lastTouchY;
-    private static final int MAX_TABS = 20;
-    private static final String KEY_DESKTOP = "desktop_site";
-    private static final String KEY_BLOCK_COOKIES = "block_cookies";
-    private static final String KEY_BLOCK_REDIRECTS = "block_redirects";
-    private static final String DESKTOP_UA =
+    boolean chromeHidden;
+    int lastScrollY;
+    float lastTouchX;
+    float lastTouchY;
+    static final int MAX_TABS = 20;
+    static final String KEY_DESKTOP = "desktop_site";
+    static final String KEY_BLOCK_COOKIES = "block_cookies";
+    static final String KEY_BLOCK_REDIRECTS = "block_redirects";
+    static final String DESKTOP_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
                     + "Chrome/131.0.0.0 Safari/537.36";
     /** Ancho lógico que se fuerza en el viewport cuando el modo escritorio está activo. */
-    private static final int DESKTOP_VIEWPORT_WIDTH = 1280;
+    static final int DESKTOP_VIEWPORT_WIDTH = 1280;
 
-    private final Handler bgHandler = new Handler(Looper.getMainLooper());
-    private static final String STATE_COUNT = "tab_count";
-    private static final String STATE_CURRENT = "current_tab";
-    private static final String STATE_TAB = "tab_";
-    private static final String STATE_TITLE = "title_";
-    private static final String STATE_URL = "url_";
+    final Handler bgHandler = new Handler(Looper.getMainLooper());
+    static final String STATE_COUNT = "tab_count";
+    static final String STATE_CURRENT = "current_tab";
+    static final String STATE_TAB = "tab_";
+    static final String STATE_TITLE = "title_";
+    static final String STATE_URL = "url_";
 
-    private static class Tab {
+    static final int MAX_LOADED_TABS = 4;
+
+    static class Tab {
         final WebView web;
         String title = "Nueva pestaña";
         String url = "";
@@ -120,6 +129,9 @@ public class MainActivity extends Activity {
         String pendingUrl;
         // true: la pestaña muestra la página de inicio nativa (StartView) en lugar del WebView.
         boolean home = true;
+        // Estado de una pestaña descargada de memoria, y último uso.
+        Bundle saved;
+        long lastUsed;
         // Id de la carpeta a la que pertenece (null = pestaña suelta)
         String groupId;
         // Vídeos que la página pide por red (se llena en el hilo de red, se vacía al cargar otra página)
@@ -130,35 +142,35 @@ public class MainActivity extends Activity {
         }
     }
 
-    private final List<Tab> tabs = new ArrayList<>();
-    private int currentTab = -1;
-    private boolean resumed;
+    final List<Tab> tabs = new ArrayList<>();
+    int currentTab = -1;
+    boolean resumed;
 
     // Página de inicio nativa (StartView) y su fondo decodificado.
-    private StartView startView;
-    private Bitmap homeBg;
-    private boolean homeBgDirty = true;
-    private boolean homeBgLoading;
+    StartView startView;
+    Bitmap homeBg;
+    boolean homeBgDirty = true;
+    boolean homeBgLoading;
 
-    private LinearLayout mainContent;
-    private FrameLayout webContainer;
-    private FrameLayout fullscreenContainer;
-    private EditText urlInput;
-    private ProgressBar progress;
-    private ImageButton btnBack;
-    private ImageButton btnForward;
-    private ImageButton btnHome;
-    private ImageButton btnTabs;
-    private TextView pageTitle;
-    private TextView tabCountBadge;
-    private View homeHeader;
-    private View webHeader;
-    private SharedPreferences prefs;
-    private boolean lastAppliedDesktop;
+    LinearLayout mainContent;
+    FrameLayout webContainer;
+    FrameLayout fullscreenContainer;
+    EditText urlInput;
+    ProgressBar progress;
+    ImageButton btnBack;
+    ImageButton btnForward;
+    ImageButton btnHome;
+    ImageButton btnTabs;
+    TextView pageTitle;
+    TextView tabCountBadge;
+    View homeHeader;
+    View webHeader;
+    SharedPreferences prefs;
+    boolean lastAppliedDesktop;
 
-    private View customView;
-    private float brightnessBeforeFullscreen = -1f;
-    private WebChromeClient.CustomViewCallback customViewCallback;
+    View customView;
+    float brightnessBeforeFullscreen = -1f;
+    WebChromeClient.CustomViewCallback customViewCallback;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -258,7 +270,7 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnTabs).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                showTabsPanel();
+                tabsPanel.showTabsPanel();
             }
         });
         findViewById(R.id.btnMenu).setOnClickListener(new View.OnClickListener() {
@@ -301,6 +313,9 @@ public class MainActivity extends Activity {
             }
         });
 
+        suggestions = new Suggestions(this, urlInput, favorites, history, new Suggestions.Opener() {
+            @Override public void open(String url) { openUrlInCurrentTab(url); }
+        });
         urlInput.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             @Override
             public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
@@ -345,7 +360,7 @@ public class MainActivity extends Activity {
     }
 
     /** Abre URLs recibidas vía ACTION_VIEW (enlaces desde otras apps). */
-    private void handleIncomingIntent(Intent intent) {
+    void handleIncomingIntent(Intent intent) {
         if (intent == null) return;
         if (!Intent.ACTION_VIEW.equals(intent.getAction())) return;
         Uri data = intent.getData();
@@ -365,7 +380,7 @@ public class MainActivity extends Activity {
 
     // ---------- Pestañas ----------
 
-    private Tab createTab() {
+    Tab createTab() {
         applyCookiePolicy();
         final WebView web = new WebView(this);
         WebSettings s = web.getSettings();
@@ -424,7 +439,7 @@ public class MainActivity extends Activity {
             public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
                 if (MainActivity.this.adBlock.isBlocked(url)) return new WebResourceResponse(
                         "text/plain", "UTF-8", new java.io.ByteArrayInputStream(new byte[0]));
-                noteMedia(tab, url);
+                videos.noteMedia(tab, url);
                 return null;
             }
 
@@ -434,13 +449,31 @@ public class MainActivity extends Activity {
                     return new WebResourceResponse(
                             "text/plain", "UTF-8", new java.io.ByteArrayInputStream(new byte[0]));
                 }
-                if (request != null) noteMedia(tab, request.getUrl().toString());
+                if (request != null) videos.noteMedia(tab, request.getUrl().toString());
                 return null;
             }
 
             @Override
+            public void onReceivedError(WebView view, android.webkit.WebResourceRequest request,
+                                        android.webkit.WebResourceError error) {
+                if (request.isForMainFrame()) {
+                    ErrorPage.show(view, request.getUrl().toString(), String.valueOf(error.getDescription()));
+                }
+            }
+
+            @Override
+            public void onReceivedSslError(WebView view, android.webkit.SslErrorHandler handler,
+                                           android.net.http.SslError error) {
+                handler.cancel();
+                if (error.getUrl() != null && (error.getUrl().equals(view.getUrl())
+                        || error.getUrl().equals(tab.url))) {
+                    ErrorPage.show(view, error.getUrl(), "El certificado de seguridad no es válido.");
+                }
+            }
+
+            @Override
             public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
-                replaceDeadTab(tab);
+                replaceDeadTab(tab, null);
                 return true;
             }
 
@@ -468,7 +501,7 @@ public class MainActivity extends Activity {
                 }
                 tab.url = url;
                 if (url != null && !url.isEmpty() && !isStartPage(url)) {
-                    history.add(tab.title, url);
+                    if (!ErrorPage.TITLE.equals(view.getTitle())) history.add(tab.title, url);
                     if (adBlock.isEnabled()) {
                         cosmetic.inject(view, url);
                     }
@@ -608,7 +641,7 @@ public class MainActivity extends Activity {
             @Override
             public void onDownloadStart(String url, String userAgent, String contentDisposition,
                                         String mimetype, long contentLength) {
-                enqueueDownload(url, userAgent, contentDisposition, mimetype, tab.url);
+                videos.enqueueDownload(url, userAgent, contentDisposition, mimetype, tab.url);
             }
         });
 
@@ -653,7 +686,7 @@ public class MainActivity extends Activity {
         return tab;
     }
 
-    private void replaceDeadTab(Tab dead) {
+    void replaceDeadTab(Tab dead, Bundle state) {
         int i = tabs.indexOf(dead);
         if (i < 0) return;
         if (i == currentTab && customView != null) exitFullscreenVideo();
@@ -668,10 +701,50 @@ public class MainActivity extends Activity {
         n.groupId = dead.groupId;
         n.home = dead.home;
         if (!n.home) n.pendingUrl = n.url;
+        n.saved = state;
+        n.favicon = dead.favicon;
+        n.lastUsed = dead.lastUsed;
         if (i == currentTab) switchTo(n);
     }
 
-    private void switchTo(Tab t) {
+    void saveAsPdf() {
+        if (cur().home) {
+            toast("Abre una página primero");
+            return;
+        }
+        String name = cur().title;
+        try {
+            android.print.PrintManager pm = (android.print.PrintManager)
+                    activityBase.getSystemService(PRINT_SERVICE);
+            if (pm == null) {
+                toast("Este teléfono no tiene servicio de impresión");
+                return;
+            }
+            pm.print(name, cur().web.createPrintDocumentAdapter(name), null);
+        } catch (RuntimeException e) {
+            toast("No se pudo crear el PDF: " + e.getMessage());
+        }
+    }
+
+    /** Deja en memoria solo las "max" pestañas usadas más recientemente. */
+    void unloadOldTabs(int max) {
+        while (true) {
+            Tab oldest = null;
+            int loaded = 0;
+            for (int i = 0; i < tabs.size(); i++) {
+                Tab t = tabs.get(i);
+                if (t.home || t.pendingUrl != null) continue;
+                loaded++;
+                if (i != currentTab && (oldest == null || t.lastUsed < oldest.lastUsed)) oldest = t;
+            }
+            if (loaded <= max || oldest == null) return;
+            Bundle state = new Bundle();
+            boolean ok = oldest.web.saveState(state) != null;
+            replaceDeadTab(oldest, ok ? state : null);
+        }
+    }
+
+    void switchTo(Tab t) {
         setBarsHidden(false);
         if (customView != null) exitFullscreenVideo();
         if (t.pendingUrl != null) {
@@ -688,6 +761,15 @@ public class MainActivity extends Activity {
             }
         }
         currentTab = tabs.indexOf(t);
+        t.lastUsed = android.os.SystemClock.uptimeMillis();
+        if (t.saved != null) {
+            Bundle b = t.saved;
+            t.saved = null;
+            if (t.web.restoreState(b) != null) t.pendingUrl = null;
+        }
+        webContainer.post(new Runnable() {
+            @Override public void run() { unloadOldTabs(MAX_LOADED_TABS); }
+        });
         if (t.home) {
             showHomeView();
         } else {
@@ -714,7 +796,7 @@ public class MainActivity extends Activity {
         showChrome(true);
     }
 
-    private void closeTab(Tab t) {
+    void closeTab(Tab t) {
         if (tabs.size() == 1) {
             showStartPage(t);
             return;
@@ -722,12 +804,12 @@ public class MainActivity extends Activity {
         doCloseTab(t);
     }
 
-    private void doCloseTab(Tab t) {
+    void doCloseTab(Tab t) {
         Tab was = cur();
         int idx = tabs.indexOf(t);
         String gid = t.groupId;
         tabs.remove(idx);
-        removeGroupIfEmpty(gid);
+        tabsPanel.removeGroupIfEmpty(gid);
         webContainer.removeView(t.web);
         t.web.destroy();
         Tab next = (t == was) ? tabs.get(Math.min(idx, tabs.size() - 1)) : was;
@@ -736,14 +818,14 @@ public class MainActivity extends Activity {
 
     // ---------- Personalización: barra, zoom, atajos, scroll y columnas ----------
 
-    private String accentApplied;
-    private String themeApplied;
-    private boolean barsHidden;
-    private long barsChangedAt;
-    private boolean hideOnScroll;
-    private Boolean navTopApplied;
+    String accentApplied;
+    String themeApplied;
+    boolean barsHidden;
+    long barsChangedAt;
+    boolean hideOnScroll;
+    Boolean navTopApplied;
 
-    private void refreshPrefs() {
+    void refreshPrefs() {
         int zoom = AppPrefs.get(this).getInt(AppPrefs.TEXT_ZOOM, 100);
         for (Tab t : tabs) {
             if (t.web != null) t.web.getSettings().setTextZoom(zoom);
@@ -755,7 +837,7 @@ public class MainActivity extends Activity {
     }
 
     // Coloca la barra de navegación arriba (junto a la barra de URL) o abajo.
-    private void applyNavPosition() {
+    void applyNavPosition() {
         boolean top = AppPrefs.get(this).getBoolean(AppPrefs.NAV_TOP, false);
         if (navTopApplied != null && navTopApplied == top) return;
         View topBar = findViewById(R.id.topChrome);
@@ -777,7 +859,7 @@ public class MainActivity extends Activity {
     }
 
     // Oculta (o muestra) la barra de URL y la de navegación con un fundido.
-    private void setBarsHidden(boolean hide) {
+    void setBarsHidden(boolean hide) {
         if (barsHidden == hide) return;
         if (hide && urlInput != null && urlInput.hasFocus()) return;
         barsHidden = hide;
@@ -799,7 +881,7 @@ public class MainActivity extends Activity {
     }
 
     // Atajos de búsqueda: "!yt gatos" busca directamente en otro sitio.
-    private static String bangUrl(String text) {
+    static String bangUrl(String text) {
         if (!text.startsWith("!")) return null;
         int sp = text.indexOf(' ');
         if (sp < 2) return null;
@@ -818,11 +900,11 @@ public class MainActivity extends Activity {
         }
     }
 
-    private int tabColumns() {
+    int tabColumns() {
         return Math.max(2, Math.min(3, AppPrefs.get(this).getInt(AppPrefs.TAB_COLUMNS, 2)));
     }
 
-    private void openUrlFromHome(String url) {
+    void openUrlFromHome(String url) {
         if (currentTab < 0 || url == null || url.isEmpty()) return;
         Tab t = cur();
         if (t.home) {
@@ -835,7 +917,7 @@ public class MainActivity extends Activity {
     }
 
     // Muestra en la pantalla de inicio los favoritos como accesos directos (máximo 8).
-    private void refreshShortcuts() {
+    void refreshShortcuts() {
         if (startView == null) return;
         if (!AppPrefs.get(this).getBoolean(AppPrefs.HOME_SHORTCUTS, true)) {
             startView.setShortcuts(null);
@@ -855,557 +937,11 @@ public class MainActivity extends Activity {
 
     // ---------- Carpetas de pestañas ----------
 
-    private static class TabGroup {
-        final String id;
-        String name;
-
-        TabGroup(String id, String name) {
-            this.id = id;
-            this.name = name;
-        }
-    }
-
-    private interface NameCallback {
-        void onName(String name);
-    }
-
-    private final List<TabGroup> groups = new ArrayList<>();
-    // Pestaña que se arrastra ahora mismo dentro del panel (null si no hay arrastre).
-    private Tab dragTab;
-
-    private TabGroup findGroup(String id) {
-        if (id == null) return null;
-        for (TabGroup g : groups) {
-            if (id.equals(g.id)) return g;
-        }
-        return null;
-    }
-
-    private int tabsInGroup(String id) {
-        int n = 0;
-        for (Tab t : tabs) {
-            if (id != null && id.equals(t.groupId)) n++;
-        }
-        return n;
-    }
-
-    // Borra una carpeta solo si se quedó sin pestañas al cerrarla o al sacarle la última.
-    private void removeGroupIfEmpty(String id) {
-        if (id == null) return;
-        TabGroup g = findGroup(id);
-        if (g != null && tabsInGroup(id) == 0) groups.remove(g);
-    }
-
-    private TabGroup newGroup(String name) {
-        TabGroup g = new TabGroup(String.valueOf(System.nanoTime()), name);
-        groups.add(g);
-        return g;
-    }
-
-    private void moveTab(Tab t, String groupId) {
-        String old = t.groupId;
-        t.groupId = groupId;
-        removeGroupIfEmpty(old);
-        saveSession();
-    }
-
-    private void askName(String title, final String initial, final NameCallback cb) {
-        final EditText input = new EditText(this);
-        input.setText(initial);
-        input.setSingleLine(true);
-        input.setSelectAllOnFocus(true);
-        int p = dp(16);
-        input.setPadding(p, p, p, p);
-        new AlertDialog.Builder(this)
-                .setTitle(title)
-                .setView(input)
-                .setPositiveButton("Aceptar", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
-                        String name = input.getText().toString().trim();
-                        cb.onName(name.isEmpty() ? initial : name);
-                    }
-                })
-                .setNegativeButton("Cancelar", null)
-                .show();
-    }
-
-    @SuppressWarnings("deprecation")
-    private boolean startTabDrag(View v, Tab t) {
-        dragTab = t;
-        View.DragShadowBuilder shadow = new View.DragShadowBuilder(v);
-        ClipData clip = ClipData.newPlainText("pestaña", t.url == null ? "" : t.url);
-        boolean ok = Build.VERSION.SDK_INT >= 24
-                ? v.startDragAndDrop(clip, shadow, t, 0)
-                : v.startDrag(clip, shadow, t, 0);
-        if (!ok) dragTab = null;
-        return ok;
-    }
-
-    private TextView panelText(String s, int size, boolean bold, int color) {
-        TextView tv = new TextView(this);
-        tv.setText(s);
-        tv.setTextSize(size);
-        tv.setTextColor(color);
-        if (bold) tv.setTypeface(null, android.graphics.Typeface.BOLD);
-        tv.setSingleLine(true);
-        tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        return tv;
-    }
-
-    private TextView actionButton(String label) {
-        TextView t = panelText(label, 13, true, getColor(R.color.text));
-        t.setGravity(android.view.Gravity.CENTER);
-        t.setBackgroundResource(R.drawable.bg_chip);
-        t.setPadding(dp(8), dp(8), dp(8), dp(8));
-        return t;
-    }
-
-    private android.widget.GridLayout.LayoutParams gridLp(int w) {
-        android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
-        lp.width = w;
-        lp.height = android.widget.GridLayout.LayoutParams.WRAP_CONTENT;
-        lp.setMargins(dp(6), dp(6), dp(6), dp(6));
-        return lp;
-    }
-
-    // Panel de pestañas con carpetas. Arrastra una pestaña sobre una carpeta o sobre otra pestaña para agruparla.
-    private void showTabsPanel() {
-        final String[] open = new String[1]; // carpeta abierta (null = vista principal)
-
-        final LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16), dp(12), dp(16), dp(12));
-
-        final LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        content.addView(header, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        final TextView outZone = panelText("Sacar de la carpeta", 13, false, getColor(R.color.text_secondary));
-        outZone.setGravity(android.view.Gravity.CENTER);
-        outZone.setPadding(dp(8), dp(10), dp(8), dp(10));
-        outZone.setBackgroundResource(R.drawable.bg_chip);
-        outZone.setVisibility(View.GONE);
-        LinearLayout.LayoutParams outLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        outLp.topMargin = dp(8);
-        content.addView(outZone, outLp);
-
-        final LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams actLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        actLp.topMargin = dp(8);
-        content.addView(actions, actLp);
-
-        final android.widget.GridLayout grid = new android.widget.GridLayout(this);
-        grid.setColumnCount(tabColumns());
-        grid.setUseDefaultMargins(false);
-        final android.widget.ScrollView scroll = new android.widget.ScrollView(this);
-        scroll.addView(grid, new android.widget.ScrollView.LayoutParams(
-                android.widget.ScrollView.LayoutParams.MATCH_PARENT,
-                android.widget.ScrollView.LayoutParams.WRAP_CONTENT));
-        LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(420));
-        scrollLp.topMargin = dp(8);
-        content.addView(scroll, scrollLp);
-
-        final AlertDialog dialog = new AlertDialog.Builder(this)
-                .setView(content)
-                .setNegativeButton("Cerrar", null)
-                .create();
-
-        // Raíz: recibe el fin de cualquier arrastre para olvidar la pestaña arrastrada
-        content.setOnDragListener(new View.OnDragListener() {
-            @Override public boolean onDrag(View v, DragEvent e) {
-                if (e.getAction() == DragEvent.ACTION_DRAG_STARTED) return true;
-                if (e.getAction() == DragEvent.ACTION_DRAG_ENDED) {
-                    dragTab = null;
-                    return true;
-                }
-                return false;
-            }
-        });
-
-        final Runnable[] render = new Runnable[1];
-        render[0] = new Runnable() {
-            @Override public void run() {
-                header.removeAllViews();
-                actions.removeAllViews();
-                grid.removeAllViews();
-                if (open[0] != null && findGroup(open[0]) == null) open[0] = null;
-                final TabGroup folder = findGroup(open[0]);
-                final int textColor = getColor(R.color.text);
-                final int subColor = getColor(R.color.text_secondary);
-                final Runnable rr = render[0];
-
-                // Cabecera
-                if (folder == null) {
-                    header.addView(panelText("Pestañas (" + tabs.size() + ")", 18, true, textColor),
-                            new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-                } else {
-                    TextView back = panelText("\u2039 Volver", 14, true, textColor);
-                    back.setPadding(0, dp(8), dp(12), dp(8));
-                    back.setOnClickListener(new View.OnClickListener() {
-                        @Override public void onClick(View v) {
-                            open[0] = null;
-                            rr.run();
-                        }
-                    });
-                    header.addView(back);
-
-                    TextView name = panelText(folder.name, 16, true, textColor);
-                    name.setOnLongClickListener(new View.OnLongClickListener() {
-                        @Override public boolean onLongClick(View v) {
-                            askName("Renombrar carpeta", folder.name, new NameCallback() {
-                                @Override public void onName(String n) {
-                                    folder.name = n;
-                                    saveSession();
-                                    rr.run();
-                                }
-                            });
-                            return true;
-                        }
-                    });
-                    header.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-                    TextView ungroup = panelText("Opciones", 13, false, subColor);
-                    ungroup.setPadding(dp(12), dp(8), 0, dp(8));
-                    ungroup.setOnClickListener(new View.OnClickListener() {
-                        @Override public void onClick(View v) {
-                            showFolderOptions(folder, rr);
-                        }
-                    });
-                    header.addView(ungroup);
-                }
-
-                // Zona para sacar una pestaña de la carpeta abierta
-                outZone.setVisibility(folder == null ? View.GONE : View.VISIBLE);
-                outZone.setOnDragListener(new View.OnDragListener() {
-                    @Override public boolean onDrag(View v, DragEvent e) {
-                        switch (e.getAction()) {
-                            case DragEvent.ACTION_DRAG_STARTED: return dragTab != null;
-                            case DragEvent.ACTION_DRAG_ENTERED: v.setAlpha(0.6f); return true;
-                            case DragEvent.ACTION_DRAG_EXITED:
-                            case DragEvent.ACTION_DRAG_ENDED: v.setAlpha(1f); return true;
-                            case DragEvent.ACTION_DROP: {
-                                v.setAlpha(1f);
-                                Tab src = dragTab;
-                                dragTab = null;
-                                if (src != null) moveTab(src, null);
-                                rr.run();
-                                return true;
-                            }
-                        }
-                        return false;
-                    }
-                });
-
-                // Acciones
-                TextView newTab = actionButton("+ Pestaña");
-                newTab.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        if (!canCreateTab()) return;
-                        Tab t = createTab();
-                        if (folder != null) t.groupId = folder.id;
-                        switchTo(t);
-                        showStartPage(t);
-                        dialog.dismiss();
-                    }
-                });
-                actions.addView(newTab, actionLp());
-
-                TextView newFolder = actionButton("+ Carpeta");
-                newFolder.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        askName("Nueva carpeta", "Carpeta " + (groups.size() + 1), new NameCallback() {
-                            @Override public void onName(String n) {
-                                newGroup(n);
-                                rr.run();
-                            }
-                        });
-                    }
-                });
-                // Soltar una pestaña aquí crea una carpeta nueva con ella
-                newFolder.setOnDragListener(new View.OnDragListener() {
-                    @Override public boolean onDrag(View v, DragEvent e) {
-                        switch (e.getAction()) {
-                            case DragEvent.ACTION_DRAG_STARTED: return dragTab != null;
-                            case DragEvent.ACTION_DRAG_ENTERED: v.setAlpha(0.6f); return true;
-                            case DragEvent.ACTION_DRAG_EXITED:
-                            case DragEvent.ACTION_DRAG_ENDED: v.setAlpha(1f); return true;
-                            case DragEvent.ACTION_DROP: {
-                                v.setAlpha(1f);
-                                final Tab src = dragTab;
-                                dragTab = null;
-                                if (src == null) return true;
-                                askName("Nueva carpeta", "Carpeta " + (groups.size() + 1), new NameCallback() {
-                                    @Override public void onName(String n) {
-                                        TabGroup g = newGroup(n);
-                                        moveTab(src, g.id);
-                                        rr.run();
-                                    }
-                                });
-                                return true;
-                            }
-                        }
-                        return false;
-                    }
-                });
-                actions.addView(newFolder, actionLp());
-
-                TextView closeAll = actionButton("Cerrar todas");
-                closeAll.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        new AlertDialog.Builder(MainActivity.this)
-                                .setTitle("Cerrar todas las pestañas")
-                                .setMessage("Se cerrarán " + tabs.size() + " pestañas. ¿Continuar?")
-                                .setPositiveButton("Cerrar todas", new DialogInterface.OnClickListener() {
-                                    @Override public void onClick(DialogInterface d, int which) {
-                                        while (tabs.size() > 1) doCloseTab(tabs.get(0));
-                                        for (Tab t : tabs) t.groupId = null;
-                                        groups.clear();
-                                        open[0] = null;
-                                        showStartPage(cur());
-                                        rr.run();
-                                    }
-                                })
-                                .setNegativeButton("Cancelar", null)
-                                .show();
-                    }
-                });
-                actions.addView(closeAll, actionLp());
-
-                // Cuadrícula: carpetas y pestañas sueltas en la vista principal; pestañas de la carpeta dentro
-                int w = (getResources().getDisplayMetrics().widthPixels - dp(64)) / tabColumns();
-                if (folder == null) {
-                    for (TabGroup g : groups) grid.addView(folderCard(g, w, open, rr), gridLp(w));
-                    for (Tab t : tabs) {
-                        if (t.groupId == null) grid.addView(tabCard(t, w, rr, dialog), gridLp(w));
-                    }
-                } else {
-                    for (Tab t : tabs) {
-                        if (folder.id.equals(t.groupId)) grid.addView(tabCard(t, w, rr, dialog), gridLp(w));
-                    }
-                    if (tabsInGroup(folder.id) == 0) {
-                        TextView hint = panelText("Arrastra pestañas aquí", 13, false, subColor);
-                        hint.setSingleLine(false);
-                        hint.setGravity(android.view.Gravity.CENTER);
-                        hint.setPadding(dp(8), dp(24), dp(8), dp(24));
-                        grid.addView(hint, gridLp(w * tabColumns()));
-                    }
-                }
-            }
-        };
-        render[0].run();
-        dialog.show();
-    }
-
-    private void showFolderOptions(final TabGroup g, final Runnable rr) {
-        String[] opts = {
-                "Renombrar",
-                "Eliminar carpeta (las pestañas quedan sueltas)",
-                "Eliminar carpeta y cerrar sus pestañas"
-        };
-        new AlertDialog.Builder(this)
-                .setTitle(g.name)
-                .setItems(opts, new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int which) {
-                        if (which == 0) {
-                            askName("Renombrar carpeta", g.name, new NameCallback() {
-                                @Override public void onName(String name) {
-                                    g.name = name;
-                                    saveSession();
-                                    rr.run();
-                                }
-                            });
-                        } else if (which == 1) {
-                            deleteFolder(g, false);
-                            rr.run();
-                        } else {
-                            new AlertDialog.Builder(MainActivity.this)
-                                    .setTitle("Eliminar carpeta y cerrar pestañas")
-                                    .setMessage("Se cerrarán " + tabsInGroup(g.id) + " pestañas. ¿Continuar?")
-                                    .setPositiveButton("Cerrar", new DialogInterface.OnClickListener() {
-                                        @Override public void onClick(DialogInterface d2, int w) {
-                                            deleteFolder(g, true);
-                                            rr.run();
-                                        }
-                                    })
-                                    .setNegativeButton("Cancelar", null)
-                                    .show();
-                        }
-                    }
-                })
-                .setNegativeButton("Cancelar", null)
-                .show();
-    }
-
-    // Borra la carpeta. Sus pestañas quedan sueltas, o se cierran si closeTabs es true
-    // (si es la última pestaña abierta, se queda suelta para no dejar la app sin pestañas).
-    private void deleteFolder(TabGroup g, boolean closeTabs) {
-        for (Tab t : new ArrayList<>(tabs)) {
-            if (!g.id.equals(t.groupId)) continue;
-            if (closeTabs && tabs.size() > 1) {
-                doCloseTab(t);
-            } else {
-                t.groupId = null;
-            }
-        }
-        groups.remove(g);
-        saveSession();
-    }
-
-    private LinearLayout.LayoutParams actionLp() {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        lp.setMargins(dp(3), 0, dp(3), 0);
-        return lp;
-    }
-
-    private View folderCard(final TabGroup g, int w, final String[] open, final Runnable rr) {
-        int n = tabsInGroup(g.id);
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(12), dp(10), dp(12), dp(10));
-        card.setBackgroundResource(R.drawable.bg_chip);
-        card.setClickable(true);
-        card.setFocusable(true);
-        card.addView(panelText(g.name, 14, true, getColor(R.color.text)));
-        card.addView(panelText(n == 0 ? "Vacía" : n + (n == 1 ? " pestaña" : " pestañas"),
-                12, false, getColor(R.color.text_secondary)));
-
-        card.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                open[0] = g.id;
-                rr.run();
-            }
-        });
-        card.setOnLongClickListener(new View.OnLongClickListener() {
-            @Override public boolean onLongClick(View v) {
-                showFolderOptions(g, rr);
-                return true;
-            }
-        });
-        // Soltar una pestaña sobre la carpeta la mete dentro
-        card.setOnDragListener(new View.OnDragListener() {
-            @Override public boolean onDrag(View v, DragEvent e) {
-                switch (e.getAction()) {
-                    case DragEvent.ACTION_DRAG_STARTED: return dragTab != null;
-                    case DragEvent.ACTION_DRAG_ENTERED: v.setAlpha(0.6f); return true;
-                    case DragEvent.ACTION_DRAG_EXITED:
-                    case DragEvent.ACTION_DRAG_ENDED: v.setAlpha(1f); return true;
-                    case DragEvent.ACTION_DROP: {
-                        v.setAlpha(1f);
-                        Tab src = dragTab;
-                        dragTab = null;
-                        if (src != null) moveTab(src, g.id);
-                        rr.run();
-                        return true;
-                    }
-                }
-                return false;
-            }
-        });
-        return card;
-    }
-
-    private View tabCard(final Tab t, int w, final Runnable rr, final AlertDialog d) {
-        boolean isCurrent = isCurrent(t);
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(12), dp(10), dp(12), dp(10));
-        if (isCurrent) card.setBackground(MangaUi.chipSelected(this));
-        else card.setBackgroundResource(R.drawable.bg_chip);
-        card.setClickable(true);
-        card.setFocusable(true);
-
-        LinearLayout topRow = new LinearLayout(this);
-        topRow.setOrientation(LinearLayout.HORIZONTAL);
-        android.widget.ImageView fav = new android.widget.ImageView(this);
-        if (t.favicon != null) {
-            fav.setImageBitmap(t.favicon);
-        } else {
-            fav.setImageResource(R.drawable.ic_star);
-        }
-        fav.setPadding(0, 0, dp(8), 0);
-        topRow.addView(fav, new LinearLayout.LayoutParams(dp(20), dp(20)));
-
-        TextView titleView = panelText(t.title == null || t.title.isEmpty() ? "Nueva pestaña" : t.title,
-                14, false, getColor(R.color.text));
-        topRow.addView(titleView, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView closeView = new TextView(this);
-        closeView.setText("\u00d7");
-        closeView.setTextSize(18);
-        closeView.setTextColor(getColor(R.color.text_secondary));
-        closeView.setPadding(dp(6), dp(2), dp(6), dp(2));
-        closeView.setContentDescription("Cerrar pestaña");
-        closeView.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                closeTab(t);
-                rr.run();
-            }
-        });
-        topRow.addView(closeView);
-        card.addView(topRow);
-
-        card.addView(panelText(t.url == null || t.url.isEmpty() ? "Página de inicio" : t.url,
-                12, false, getColor(R.color.text_secondary)));
-
-        card.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                switchTo(t);
-                d.dismiss();
-            }
-        });
-        // Mantener pulsada = arrastrar (la X sigue cerrando)
-        card.setOnLongClickListener(new View.OnLongClickListener() {
-            @Override public boolean onLongClick(View v) {
-                return startTabDrag(v, t);
-            }
-        });
-        // Soltar otra pestaña encima: si ya está en carpeta la mete ahí; si no, crea una carpeta con ambas
-        card.setOnDragListener(new View.OnDragListener() {
-            @Override public boolean onDrag(View v, DragEvent e) {
-                switch (e.getAction()) {
-                    case DragEvent.ACTION_DRAG_STARTED: return dragTab != null && dragTab != t;
-                    case DragEvent.ACTION_DRAG_ENTERED: v.setAlpha(0.6f); return true;
-                    case DragEvent.ACTION_DRAG_EXITED:
-                    case DragEvent.ACTION_DRAG_ENDED: v.setAlpha(1f); return true;
-                    case DragEvent.ACTION_DROP: {
-                        v.setAlpha(1f);
-                        final Tab src = dragTab;
-                        dragTab = null;
-                        if (src == null || src == t) return true;
-                        if (t.groupId != null) {
-                            moveTab(src, t.groupId);
-                            rr.run();
-                            return true;
-                        }
-                        askName("Nueva carpeta", "Carpeta " + (groups.size() + 1), new NameCallback() {
-                            @Override public void onName(String name) {
-                                TabGroup g = newGroup(name);
-                                moveTab(t, g.id);
-                                moveTab(src, g.id);
-                                rr.run();
-                            }
-                        });
-                        return true;
-                    }
-                }
-                return false;
-            }
-        });
-        return card;
-    }
-
-    private void restoreTabs(Bundle in) {
-        groups.clear();
+    void restoreTabs(Bundle in) {
+        tabsPanel.groups.clear();
         ArrayList<String> gs = in.getStringArrayList("groups");
         for (int i = 0; gs != null && i + 1 < gs.size(); i += 2) {
-            groups.add(new TabGroup(gs.get(i), gs.get(i + 1)));
+            tabsPanel.groups.add(new TabsPanel.TabGroup(gs.get(i), gs.get(i + 1)));
         }
         int n = in.getInt(STATE_COUNT, 0);
         for (int i = 0; i < n; i++) {
@@ -1422,11 +958,11 @@ public class MainActivity extends Activity {
         switchTo(tabs.get(Math.max(0, Math.min(c, tabs.size() - 1))));
     }
 
-    private Tab cur() {
+    Tab cur() {
         return tabs.get(currentTab);
     }
 
-    private boolean isCurrent(Tab t) {
+    boolean isCurrent(Tab t) {
         return currentTab >= 0 && tabs.get(currentTab) == t;
     }
 
@@ -1434,7 +970,7 @@ public class MainActivity extends Activity {
     // El WebView no se destruye ni se detiene: conserva la página e historial;
     // solo se oculta para que StartView no quede detrás/tapado y el fondo
     // de la home (sin bitmap) salga oscuro/transparente sobre el WebView.
-    private void showStartPage(Tab t) {
+    void showStartPage(Tab t) {
         refreshShortcuts();
         t.home = true;
         t.title = "Inicio";
@@ -1454,7 +990,7 @@ public class MainActivity extends Activity {
     }
 
     // Muestra la home minimalista (emblema + búsqueda) con fondo opcional.
-    private void showHomeView() {
+    void showHomeView() {
         startView.clearSearch();
         startView.setBackgroundBitmap(homeBg);
         startView.setFavorites(favorites.load());
@@ -1474,7 +1010,7 @@ public class MainActivity extends Activity {
     }
 
     // Oculta la vista nativa de inicio (p. ej. al abrir una URL en la pestaña activa).
-    private void hideHomeView() {
+    void hideHomeView() {
         startView.stopTicking();
         startView.setVisibility(View.GONE);
         webContainer.setBackgroundColor(android.graphics.Color.WHITE);
@@ -1482,7 +1018,7 @@ public class MainActivity extends Activity {
     }
 
     /** En inicio no hay barra superior (solo la píldora centrada). En web, barra URL. */
-    private void applyChromeForHome(boolean home) {
+    void applyChromeForHome(boolean home) {
         if (homeHeader != null) homeHeader.setVisibility(View.GONE);
         if (webHeader != null) webHeader.setVisibility(home ? View.GONE : View.VISIBLE);
         View top = findViewById(R.id.topChrome);
@@ -1492,14 +1028,14 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void updateTabCountBadge() {
+    void updateTabCountBadge() {
         if (tabCountBadge == null) return;
         int n = Math.max(1, tabs.size());
         tabCountBadge.setText(n > 99 ? "99+" : String.valueOf(n));
     }
 
     // Decodifica el fondo en segundo plano una sola vez por sesión.
-    private void loadHomeBackgroundAsync() {
+    void loadHomeBackgroundAsync() {
         if (!homeBgDirty || homeBgLoading) return;
         homeBgLoading = true;
         new Thread(new Runnable() {
@@ -1521,14 +1057,14 @@ public class MainActivity extends Activity {
 
     // (Home nativa: ver StartView.java)
 
-    private static boolean isStartPage(String url) {
+    static boolean isStartPage(String url) {
         return url == null || url.isEmpty() || url.startsWith("data:") || url.startsWith("about:");
     }
 
     // ---------- Navegación ----------
 
     /** Abre uma URL en la pestaña actual; si estaba en la home, la home se oculta. */
-    private void openUrlInCurrentTab(String url) {
+    void openUrlInCurrentTab(String url) {
         if (url == null || url.isEmpty() || currentTab < 0) return;
         Tab t = cur();
         t.home = false;
@@ -1544,7 +1080,7 @@ public class MainActivity extends Activity {
     }
 
     /** Misma lógica que loadFromInput pero con texto ya dado (buscador de la home). */
-    private void loadFromText(String text) {
+    void loadFromText(String text) {
         if (text == null) return;
         // Se reutiliza la barra URL de arriba para no duplicar la lógica de decisión
         // URL vs búsqueda ni la gestión de la home.
@@ -1552,7 +1088,8 @@ public class MainActivity extends Activity {
         loadFromInput();
     }
 
-    private void loadFromInput() {
+    void loadFromInput() {
+        suggestions.dismiss();
         String text = urlInput.getText().toString().trim();
         if (text.isEmpty()) return;
 
@@ -1591,17 +1128,17 @@ public class MainActivity extends Activity {
 
     // ---------- Favoritos ----------
 
-    private boolean isFavorite(String url) {
+    boolean isFavorite(String url) {
         return favorites.isFavorite(url);
     }
 
     // Ya no hay botón de estrella: el estado se refleja en el menú ⋮ (showMoreMenu).
-    private void updateFavButton() {
+    void updateFavButton() {
         // Sin acción: la estrella vive dentro del menú de 3 puntos.
     }
 
     /** Activa/desactiva los botones Atrás y Adelante según el historial del WebView. */
-    private void updateNavButtons() {
+    void updateNavButtons() {
         if (btnBack == null || btnForward == null || currentTab < 0) return;
         WebView web = cur().web;
         boolean canBack = web != null && web.canGoBack();
@@ -1612,7 +1149,7 @@ public class MainActivity extends Activity {
         btnForward.setAlpha(canFwd ? 1f : 0.45f);
     }
 
-    private void toggleFavorite() {
+    void toggleFavorite() {
         String url = cur().url;
         if (url == null || url.isEmpty()) {
             toast("No hay página que guardar");
@@ -1627,7 +1164,7 @@ public class MainActivity extends Activity {
         updateFavButton();
     }
 
-    private void confirmRemoveFavorite(final String url) {
+    void confirmRemoveFavorite(final String url) {
         new AlertDialog.Builder(this)
                 .setTitle("Quitar favorito")
                 .setMessage("¿Quitar esta página de tus favoritos?")
@@ -1643,7 +1180,7 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    private void showFavorites() {
+    void showFavorites() {
         final JSONArray favs = favorites.load();
         if (favs.length() == 0) {
             toast("No tienes favoritos");
@@ -1679,7 +1216,7 @@ public class MainActivity extends Activity {
     }
 
     // Editor de favoritos: añadir/quitar/renombrar y reordenar (subir).
-    private void showFavoritesEditor() {
+    void showFavoritesEditor() {
         final JSONArray favs = favorites.load();
         final List<String> titles = new ArrayList<>();
         final List<String> urls = new ArrayList<>();
@@ -1708,7 +1245,7 @@ public class MainActivity extends Activity {
         b.show();
     }
 
-    private void showAddFavoriteDialog() {
+    void showAddFavoriteDialog() {
         final EditText titleInput = new EditText(this);
         titleInput.setHint("Nombre (opcional)");
         final EditText urlInput = new EditText(this);
@@ -1737,7 +1274,7 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    private void showFavoriteActions(final int index, final List<String> titles, final List<String> urls) {
+    void showFavoriteActions(final int index, final List<String> titles, final List<String> urls) {
         if (index < 0 || index >= urls.size()) return;
         String title = titles.get(index);
         final String url = urls.get(index);
@@ -1786,281 +1323,7 @@ public class MainActivity extends Activity {
 
     // ---------- Descargas ----------
 
-    // Extrae URLs de <video>, <source>, y elementos media comunes (incluye m3u8/mp4).
-    private void findVideosToDownload() {
-        final Tab t = cur();
-        String js = "(function(){"
-                + "var r=[];"
-                + "function add(u){"
-                + "  if(!u||typeof u!=='string')return;"
-                + "  u=u.trim();"
-                + "  if((u.indexOf('http://')===0||u.indexOf('https://')===0)&&r.indexOf(u)<0)r.push(u);"
-                + "}"
-                + "document.querySelectorAll('video').forEach(function(v){"
-                + "  add(v.currentSrc);add(v.src);"
-                + "  v.querySelectorAll('source').forEach(function(s){add(s.src);});"
-                + "});"
-                + "document.querySelectorAll('source[src],a[href]').forEach(function(el){"
-                + "  var u=el.src||el.href||'';"
-                + "  if(/\\.(mp4|webm|mkv|m3u8|mpd)(\\?|$)/i.test(u)||/m3u8|mpd|video/i.test(u))add(u);"
-                + "});"
-                + "return r;"
-                + "})()";
-        t.web.evaluateJavascript(js, new ValueCallback<String>() {
-            @Override
-            public void onReceiveValue(String value) {
-                showVideoChooser(t, value, snapshotSniffed(t));
-            }
-        });
-    }
-
-    private void showVideoChooser(final Tab t, String json, List<String> sniffed) {
-        final List<String> urls = new ArrayList<>();
-        for (String u : sniffed) {
-            if (!urls.contains(u)) urls.add(u);
-        }
-        try {
-            JSONArray arr = new JSONArray(json == null ? "[]" : json);
-            for (int i = 0; i < arr.length(); i++) {
-                String u = arr.optString(i, "");
-                if (!u.isEmpty() && !urls.contains(u)) urls.add(u);
-            }
-        } catch (JSONException e) {
-            // Sin resultados válidos: se usan solo los detectados por la red.
-        }
-        if (urls.isEmpty()) {
-            toast("No se encontraron videos en esta página. Reprodúcelo primero e inténtalo de nuevo.");
-            return;
-        }
-        String[] labels = new String[urls.size()];
-        for (int i = 0; i < urls.size(); i++) {
-            labels[i] = kindOf(urls.get(i)) + " · " + URLUtil.guessFileName(urls.get(i), null, null);
-        }
-        new AlertDialog.Builder(this)
-                .setTitle("Descargar video")
-                .setItems(labels, new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        downloadVideo(t, urls.get(which));
-                    }
-                })
-                .setNegativeButton("Cerrar", null)
-                .show();
-    }
-
-    private List<String> snapshotSniffed(Tab t) {
-        synchronized (t.sniffed) {
-            return new ArrayList<>(t.sniffed);
-        }
-    }
-
-    private void noteMedia(Tab t, String url) {
-        if (t == null || url == null || !(url.startsWith("http://") || url.startsWith("https://"))) return;
-        if (!isMediaUrl(url) || t.sniffed.size() >= 40) return;
-        t.sniffed.add(url);
-    }
-
-    private static boolean isMediaUrl(String url) {
-        String l = noQuery(url);
-        return l.endsWith(".mp4") || l.endsWith(".webm") || l.endsWith(".mkv") || l.endsWith(".mov")
-                || l.endsWith(".m3u8") || l.endsWith(".mpd");
-    }
-
-    private static String noQuery(String url) {
-        String u = url;
-        int q = u.indexOf('?');
-        if (q >= 0) u = u.substring(0, q);
-        int h = u.indexOf('#');
-        if (h >= 0) u = u.substring(0, h);
-        return u.toLowerCase(java.util.Locale.ROOT);
-    }
-
-    private static String kindOf(String url) {
-        String l = noQuery(url);
-        if (l.endsWith(".m3u8")) return "HLS";
-        if (l.endsWith(".mpd")) return "DASH";
-        if (l.endsWith(".webm")) return "WEBM";
-        if (l.endsWith(".mkv")) return "MKV";
-        if (l.endsWith(".mov")) return "MOV";
-        return "MP4";
-    }
-
-    // Decide cómo descargar cada tipo: HLS dentro de la app, archivos directos con DownloadManager.
-    private void downloadVideo(Tab t, String url) {
-        if (url == null || !(url.startsWith("http://") || url.startsWith("https://"))) {
-            toast("Este video no se puede descargar directamente");
-            return;
-        }
-        String kind = kindOf(url);
-        if ("DASH".equals(kind)) {
-            toast("Este video usa DASH, todavía no es compatible");
-            return;
-        }
-        String ua = t.web.getSettings().getUserAgentString();
-        String ref = t.url;
-        if ("HLS".equals(kind)) {
-            String cookie = CookieManager.getInstance().getCookie(url);
-            startHlsDownload(url, ua, ref, cookie, pageBaseName(t));
-            return;
-        }
-        String name = URLUtil.guessFileName(url, null, null);
-        if (t.title != null && !t.title.isEmpty() && !"Nueva pestaña".equals(t.title)) {
-            String ext = name.contains(".") ? name.substring(name.lastIndexOf('.')) : ".mp4";
-            name = safeFileName(t.title) + ext;
-        }
-        confirmAndDownload(url, ua, null, null, ref, name);
-    }
-
-    private String pageBaseName(Tab t) {
-        String stamp = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.ROOT)
-                .format(new java.util.Date());
-        return safeFileName(t.title) + "_" + stamp;
-    }
-
-    private static String safeFileName(String s) {
-        String r = (s == null ? "" : s).replaceAll("[\\\\/:*?\"<>|\\n\\r\\t]", "_").trim();
-        if (r.length() > 80) r = r.substring(0, 80).trim();
-        return r.isEmpty() ? "video" : r;
-    }
-
-    private void startHlsDownload(final String url, String ua, String ref, String cookie, final String baseName) {
-        final File outDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-        if (outDir == null) {
-            toast("No hay almacenamiento disponible");
-            return;
-        }
-        final LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20), dp(12), dp(20), dp(8));
-        final TextView status = new TextView(this);
-        status.setText("Preparando la descarga…");
-        box.addView(status);
-        final ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setMax(100);
-        box.addView(bar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        final VideoDownloader dl = new VideoDownloader(ua, ref, cookie);
-        final AlertDialog dlg = new AlertDialog.Builder(this)
-                .setTitle("Descargando video")
-                .setView(box)
-                .setCancelable(false)
-                .setNegativeButton("Cancelar", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
-                        dl.cancel();
-                    }
-                })
-                .show();
-
-        final Handler ui = new Handler(Looper.getMainLooper());
-        io.execute(new Runnable() {
-            @Override public void run() {
-                dl.run(url, outDir, baseName, new VideoDownloader.Listener() {
-                    @Override public void onProgress(final int done, final int total) {
-                        ui.post(new Runnable() {
-                            @Override public void run() {
-                                bar.setProgress(done * 100 / total);
-                                status.setText(done + " de " + total + " partes");
-                            }
-                        });
-                    }
-                    @Override public void onFinished(final File file, final long bytes) {
-                        ui.post(new Runnable() {
-                            @Override public void run() {
-                                dlg.dismiss();
-                                registerCompleted(file, url);
-                                toast("Video guardado: " + file.getName());
-                            }
-                        });
-                    }
-                    @Override public void onFailed(final String message) {
-                        ui.post(new Runnable() {
-                            @Override public void run() {
-                                dlg.dismiss();
-                                toast(message);
-                            }
-                        });
-                    }
-                });
-            }
-        });
-    }
-
-    // Lo deja en la lista de descargas del sistema y en el registro de Orión, con su botón Abrir.
-    private void registerCompleted(File file, String url) {
-        try {
-            DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-            if (dm == null) return;
-            String mime = file.getName().endsWith(".mp4") ? "video/mp4" : "video/mp2t";
-            long id = dm.addCompletedDownload(file.getName(), file.getName(), true, mime,
-                    file.getAbsolutePath(), file.length(), true);
-            downloads.add(file.getName(), url, id);
-        } catch (IllegalArgumentException | SecurityException e) {
-            toast("Video guardado en: " + file.getAbsolutePath());
-        }
-    }
-
-    // Encola la descarga en DownloadManager, con cookies y referer de la página de origen.
-    private void enqueueDownload(String url, String userAgent, String contentDisposition,
-                                 String mimeType, String referer) {
-        if (url == null || !(url.startsWith("http://") || url.startsWith("https://"))) {
-            toast("Este archivo no se puede descargar directamente");
-            return;
-        }
-        confirmAndDownload(url, userAgent, contentDisposition, mimeType, referer,
-                URLUtil.guessFileName(url, contentDisposition, mimeType));
-    }
-
-    private void confirmAndDownload(final String url, final String userAgent, final String contentDisposition,
-                                    final String mimeType, final String referer, final String fileName) {
-        new AlertDialog.Builder(this)
-                .setTitle("Confirmar descarga")
-                .setMessage("¿Descargar este archivo?\n\n" + fileName)
-                .setPositiveButton("Descargar", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
-                        doEnqueueDownload(url, userAgent, contentDisposition, mimeType, referer, fileName);
-                    }
-                })
-                .setNegativeButton("Cancelar", null)
-                .show();
-    }
-
-    private void doEnqueueDownload(final String url, final String userAgent, final String contentDisposition,
-                                   final String mimeType, final String referer, final String fileName) {
-        if (Build.VERSION.SDK_INT < 29 && checkSelfPermission("android.permission.WRITE_EXTERNAL_STORAGE")
-                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            withPermissions(new String[]{"android.permission.WRITE_EXTERNAL_STORAGE"}, false,
-                    new Runnable() { @Override public void run() {
-                        doEnqueueDownload(url, userAgent, contentDisposition, mimeType, referer, fileName);
-                    } },
-                    new Runnable() { @Override public void run() { toast("Sin permiso para guardar"); } });
-            return;
-        }
-        try {
-            DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
-            req.setTitle(fileName);
-            if (mimeType != null) req.setMimeType(mimeType);
-            req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
-            String cookie = CookieManager.getInstance().getCookie(url);
-            if (cookie != null) req.addRequestHeader("Cookie", cookie);
-            if (userAgent != null) req.addRequestHeader("User-Agent", userAgent);
-            if (referer != null && !referer.isEmpty()) req.addRequestHeader("Referer", referer);
-            DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-            if (dm == null) {
-                toast("El gestor de descargas no está disponible");
-                return;
-            }
-            long id = dm.enqueue(req);
-            downloads.add(fileName, url, id);
-            toast("Descargando " + fileName);
-        } catch (IllegalStateException | IllegalArgumentException | SecurityException e) {
-            toast("No se pudo iniciar la descarga");
-        }
-    }
-
-    // ---------- Video a pantalla completa ----------
-
-    private void showCustomView(View view, WebChromeClient.CustomViewCallback callback) {
+    void showCustomView(View view, WebChromeClient.CustomViewCallback callback) {
         if (customView != null) {
             callback.onCustomViewHidden();
             return;
@@ -2110,7 +1373,7 @@ public class MainActivity extends Activity {
         applyImmersiveMode(true);
     }
 
-    private void exitFullscreenVideo() {
+    void exitFullscreenVideo() {
         if (customView == null) return;
         fullscreenContainer.removeView(customView);
         fullscreenContainer.removeAllViews();
@@ -2131,7 +1394,7 @@ public class MainActivity extends Activity {
         applyImmersiveMode(false);
     }
 
-    private void applyImmersiveMode(boolean on) {
+    void applyImmersiveMode(boolean on) {
         View decor = getWindow().getDecorView();
         if (on) {
             int flags = View.SYSTEM_UI_FLAG_FULLSCREEN
@@ -2166,18 +1429,18 @@ public class MainActivity extends Activity {
 
     // ---------- Ciclo de vida ----------
 
-    private void refreshStartPageIfShowing() {
+    void refreshStartPageIfShowing() {
         if (currentTab >= 0 && cur().web != null) showStartPage(cur());
     }
 
     // ---------- Ajustes ----------
 
-    private void openSettings() {
+    void openSettings() {
         startActivity(new Intent(this, SettingsActivity.class));
     }
 
     // Menú ⋮ (3 puntos): menú modernizado al estilo Material 3.
-    private void showMoreMenu() {
+    void showMoreMenu() {
         SheetDialog sheet = new SheetDialog(this, "Más opciones");
         sheet.addRow(R.drawable.ic_back, "Atrás", "Ir a la página anterior", new Runnable() {
             @Override public void run() {
@@ -2228,9 +1491,14 @@ public class MainActivity extends Activity {
                 showFindInPage();
             }
         });
+        sheet.addRow(R.drawable.ic_download, "Guardar como PDF", "Guardar la página actual", new Runnable() {
+            @Override public void run() {
+                saveAsPdf();
+            }
+        });
         sheet.addRow(R.drawable.ic_download, "Descargar video", "Extraer videos de la página para descargar", new Runnable() {
             @Override public void run() {
-                findVideosToDownload();
+                videos.findVideosToDownload();
             }
         });
         sheet.addRow(R.drawable.ic_download, "Descargas", "Ver archivos descargados", new Runnable() {
@@ -2247,13 +1515,13 @@ public class MainActivity extends Activity {
         sheet.show();
     }
 
-    private boolean isCurrentFavorite() {
+    boolean isCurrentFavorite() {
         if (currentTab < 0) return false;
         String u = cur().url;
         return u != null && !u.isEmpty() && isFavorite(u);
     }
 
-    private void shareCurrentPage() {
+    void shareCurrentPage() {
         Tab t = cur();
         if (t.url == null || t.url.isEmpty()) {
             toast("No hay página para compartir");
@@ -2272,7 +1540,7 @@ public class MainActivity extends Activity {
 
     // ---------- Ajustes ----------
 
-    private void handleSitePermission(final String origin, final String type, String message,
+    void handleSitePermission(final String origin, final String type, String message,
                                         final boolean[] decided, final Runnable onAllow, final Runnable onDeny) {
         String state = sitePerms.get(origin, type);
         if (SitePermissionsManager.ALLOW.equals(state)) {
@@ -2311,7 +1579,7 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    private boolean handleLinkLongPress(final WebView web) {
+    boolean handleLinkLongPress(final WebView web) {
         int type = web.getHitTestResult().getType();
         if (type == WebView.HitTestResult.EDIT_TEXT_TYPE) return false;
         boolean link = type == WebView.HitTestResult.SRC_ANCHOR_TYPE
@@ -2323,7 +1591,7 @@ public class MainActivity extends Activity {
     }
 
     /** Busca un VIDEO en las coordenadas del long-press; si no, cae al hit-test de enlaces/imágenes. */
-    private void tryResolveVideoAtTouch(final WebView web) {
+    void tryResolveVideoAtTouch(final WebView web) {
         float density = getResources().getDisplayMetrics().density;
         final int x = Math.round(lastTouchX / density);
         final int y = Math.round(lastTouchY / density);
@@ -2365,7 +1633,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void showVideoDownloadDialog(final WebView web, final String videoUrl) {
+    void showVideoDownloadDialog(final WebView web, final String videoUrl) {
         final String label = URLUtil.guessFileName(videoUrl, null, null);
         new AlertDialog.Builder(this)
                 .setTitle("Video")
@@ -2374,7 +1642,7 @@ public class MainActivity extends Activity {
                     @Override public void onClick(DialogInterface d, int w) {
                         String ua = web.getSettings().getUserAgentString();
                         String ref = web.getUrl();
-                        downloadVideo(cur(), videoUrl);
+                        videos.downloadVideo(cur(), videoUrl);
                     }
                 })
                 .setNeutralButton("Copiar URL", new DialogInterface.OnClickListener() {
@@ -2391,7 +1659,7 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    private void showLinkLongPressMenu(final WebView web) {
+    void showLinkLongPressMenu(final WebView web) {
         WebView.HitTestResult hit = web.getHitTestResult();
         if (hit == null) return;
         int type = hit.getType();
@@ -2446,7 +1714,7 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    private void openInBackground(String url) {
+    void openInBackground(String url) {
         if (url == null || url.isEmpty()) return;
         if (!canCreateTab()) return;
         Tab t = createTab();
@@ -2464,7 +1732,7 @@ public class MainActivity extends Activity {
         toast("Abierta en segundo plano");
     }
 
-    private void onWebScroll(int scrollY, int oldScrollY) {
+    void onWebScroll(int scrollY, int oldScrollY) {
         // Pausa tras cada cambio: al redimensionar la web llegan scrolls falsos.
         if (!hideOnScroll || android.os.SystemClock.uptimeMillis() - barsChangedAt < 350) return;
         int dy = scrollY - oldScrollY;
@@ -2472,7 +1740,7 @@ public class MainActivity extends Activity {
         else if (dy > 12) setBarsHidden(true);
     }
 
-    private void showChrome(boolean show) {
+    void showChrome(boolean show) {
         if (mainContent == null) return;
         if (show && !chromeHidden) return;
         if (!show && chromeHidden) return;
@@ -2490,7 +1758,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void showDownloads() {
+    void showDownloads() {
         final org.json.JSONArray items = downloads.load();
         if (items.length() == 0) {
             toast("No hay descargas");
@@ -2633,7 +1901,7 @@ public class MainActivity extends Activity {
         dialog.show();
     }
 
-    private void applyCookiePolicy() {
+    void applyCookiePolicy() {
         boolean block = prefs.getBoolean(KEY_BLOCK_COOKIES, false);
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(!block);
@@ -2655,7 +1923,7 @@ public class MainActivity extends Activity {
      * Bloquea redirecciones HTTP/meta a otro dominio distinto de la página actual.
      * Usa isRedirect() (API 24+) cuando está disponible.
      */
-    private boolean shouldBlockRedirect(WebView view, android.webkit.WebResourceRequest request, String url) {
+    boolean shouldBlockRedirect(WebView view, android.webkit.WebResourceRequest request, String url) {
         if (!prefs.getBoolean(KEY_BLOCK_REDIRECTS, false)) return false;
         if (url == null || view == null) return false;
         boolean isRedirect = false;
@@ -2677,7 +1945,7 @@ public class MainActivity extends Activity {
     }
 
     /** Intercepta esquemas que deben abrir otras apps (tel, mailto, intent, market…). */
-    private boolean handleSpecialScheme(String url) {
+    boolean handleSpecialScheme(String url) {
         if (url == null) return false;
         String lower = url.toLowerCase();
         if (lower.startsWith("http://") || lower.startsWith("https://")
@@ -2709,7 +1977,7 @@ public class MainActivity extends Activity {
         return true;
     }
 
-    private boolean canCreateTab() {
+    boolean canCreateTab() {
         if (tabs.size() >= MAX_TABS) {
             toast(getString(R.string.tab_limit_reached));
             return false;
@@ -2717,16 +1985,16 @@ public class MainActivity extends Activity {
         return true;
     }
 
-    private static final int REQ_HISTORY = 4101;
-    private static final int REQ_FILE = 4102;
-    private static final int REQ_PERM = 4103;
-    private ValueCallback<Uri[]> fileCallback;
-    private Runnable permOk;
-    private Runnable permNo;
-    private boolean permAny;
+    static final int REQ_HISTORY = 4101;
+    static final int REQ_FILE = 4102;
+    static final int REQ_PERM = 4103;
+    ValueCallback<Uri[]> fileCallback;
+    Runnable permOk;
+    Runnable permNo;
+    boolean permAny;
 
     /** Ejecuta ok solo si Android concede los permisos (any: basta con uno). */
-    private void withPermissions(String[] perms, boolean any, Runnable ok, Runnable no) {
+    void withPermissions(String[] perms, boolean any, Runnable ok, Runnable no) {
         int granted = 0;
         for (String p : perms) {
             if (checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED) granted++;
@@ -2758,7 +2026,7 @@ public class MainActivity extends Activity {
         next.run();
     }
 
-    private void showHistory() {
+    void showHistory() {
         startActivityForResult(new Intent(this, HistoryActivity.class), REQ_HISTORY);
     }
 
@@ -2778,7 +2046,7 @@ public class MainActivity extends Activity {
         }
         if (requestCode != REQ_HISTORY || resultCode != RESULT_OK || data == null) return;
         if (HistoryActivity.ACTION_TABS.equals(data.getStringExtra(HistoryActivity.EXTRA_ACTION))) {
-            showTabsPanel();
+            tabsPanel.showTabsPanel();
             return;
         }
         String url = data.getStringExtra(HistoryActivity.EXTRA_URL);
@@ -2789,7 +2057,7 @@ public class MainActivity extends Activity {
         openUrlInCurrentTab(url);
     }
 
-    private void toggleDesktopSite() {
+    void toggleDesktopSite() {
         boolean next = !prefs.getBoolean(KEY_DESKTOP, false);
         prefs.edit().putBoolean(KEY_DESKTOP, next).apply();
         lastAppliedDesktop = next;
@@ -2800,7 +2068,7 @@ public class MainActivity extends Activity {
     }
 
     /** Aplica o quita el modo escritorio en todas las pestañas y recarga con el UA nuevo. */
-    private void applyDesktopModeToAllTabs(boolean desktop) {
+    void applyDesktopModeToAllTabs(boolean desktop) {
         String mobileUa = WebSettings.getDefaultUserAgent(this);
         for (Tab t : tabs) {
             if (t.web == null) continue;
@@ -2836,7 +2104,7 @@ public class MainActivity extends Activity {
      * Fuerza un viewport de escritorio para que media queries (@media max-width)
      * no activen el layout móvil aunque la pantalla física sea estrecha.
      */
-    private void injectDesktopViewport(WebView web) {
+    void injectDesktopViewport(WebView web) {
         if (web == null) return;
         // width fijo → el sitio cree que es un monitor; useWideViewPort escala a la pantalla.
         String js = "(function(){"
@@ -2853,7 +2121,7 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {}
     }
 
-    private void showFindInPage() {
+    void showFindInPage() {
         if (currentTab < 0 || cur().home) {
             toast("Abre una página primero");
             return;
@@ -2884,21 +2152,21 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    private void toast(String msg) {
+    void toast(String msg) {
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
     }
 
-    private int dp(int v) {
+    int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
     // Padding base de mainContent en XML: start 10dp, end 10dp, bottom 8dp (top 0).
     // Se guarda para no acumular insets en cada callback.
-    private int basePadLeft;
-    private int basePadRight;
-    private int basePadTop;
-    private int basePadBottom;
-    private boolean basePadSaved;
+    int basePadLeft;
+    int basePadRight;
+    int basePadTop;
+    int basePadBottom;
+    boolean basePadSaved;
 
     /**
      * Manejo de insets para targetSdk 36 / Android 15+ (edge-to-edge).
@@ -2910,7 +2178,7 @@ public class MainActivity extends Activity {
      * el cutout (notch) lateral.
      */
     /** Inicio: conserva la página actual, muestra StartView sin destruir web ni historial. */
-    private void goHomeKeepingTab() {
+    void goHomeKeepingTab() {
         if (currentTab < 0) return;
         Tab t = cur();
         t.pendingUrl = null;
@@ -2919,7 +2187,7 @@ public class MainActivity extends Activity {
     }
 
     /** Dale color al botón Inicio si la pestaña actual está en la página de inicio. */
-    private void updateHomeButton() {
+    void updateHomeButton() {
         if (btnHome == null || currentTab < 0) return;
         boolean isHome = cur().home;
         btnHome.setColorFilter(isHome ? Accent.color(MainActivity.this) : getResources().getColor(R.color.text_secondary));
@@ -2928,7 +2196,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void applyEdgeToEdgeInsets() {
+    void applyEdgeToEdgeInsets() {
         final View root = findViewById(R.id.root);
         final View content = mainContent;
 
@@ -3016,6 +2284,7 @@ public class MainActivity extends Activity {
             homeBg = null;
             homeBgDirty = true;
         }
+        if (level >= TRIM_MEMORY_BACKGROUND) unloadOldTabs(1);
         if (level >= TRIM_MEMORY_RUNNING_LOW) {
             // Pestañas que no se ven: sin favicon y con la caché del WebView liberada
             for (int i = 0; i < tabs.size(); i++) {
@@ -3039,7 +2308,7 @@ public class MainActivity extends Activity {
     }
 
     // Guarda las URLs de las pestañas, sus títulos y la pestaña activa.
-    private void saveSession() {
+    void saveSession() {
         if (tabs.isEmpty()) return;
         try {
             JSONArray arr = new JSONArray();
@@ -3054,7 +2323,7 @@ public class MainActivity extends Activity {
                 arr.put(o);
             }
             JSONArray ga = new JSONArray();
-            for (TabGroup g : groups) {
+            for (TabsPanel.TabGroup g : tabsPanel.groups) {
                 JSONObject go = new JSONObject();
                 go.put("id", g.id);
                 go.put("name", g.name);
@@ -3072,21 +2341,21 @@ public class MainActivity extends Activity {
     }
 
     // Reabre las pestañas guardadas. Devuelve false si no hay sesión previa.
-    private boolean restoreSession() {
+    boolean restoreSession() {
         String raw = prefs.getString(KEY_SESSION, null);
         if (raw == null) return false;
         try {
             JSONObject session = new JSONObject(raw);
             JSONArray arr = session.optJSONArray("tabs");
             if (arr == null || arr.length() == 0) return false;
-            groups.clear();
+            tabsPanel.groups.clear();
             JSONArray ga = session.optJSONArray("groups");
             if (ga != null) {
                 for (int g = 0; g < ga.length(); g++) {
                     JSONObject go = ga.optJSONObject(g);
                     if (go == null) continue;
                     String gid = go.optString("id", "");
-                    if (!gid.isEmpty()) groups.add(new TabGroup(gid, go.optString("name", "Carpeta")));
+                    if (!gid.isEmpty()) tabsPanel.groups.add(new TabsPanel.TabGroup(gid, go.optString("name", "Carpeta")));
                 }
             }
             for (int i = 0; i < arr.length(); i++) {
@@ -3095,7 +2364,7 @@ public class MainActivity extends Activity {
                 boolean home = o.optBoolean("home", url.isEmpty());
                 Tab t = createTab();
                 String gid = o.optString("group", "");
-                if (!gid.isEmpty() && findGroup(gid) != null) t.groupId = gid;
+                if (!gid.isEmpty() && tabsPanel.findGroup(gid) != null) t.groupId = gid;
                 if (home || url.isEmpty() || isStartPage(url)) {
                     t.title = "Inicio";
                     t.url = "";
@@ -3136,12 +2405,13 @@ public class MainActivity extends Activity {
         outState.putInt(STATE_COUNT, tabs.size());
         outState.putInt(STATE_CURRENT, currentTab);
         ArrayList<String> gs = new ArrayList<>();
-        for (TabGroup g : groups) { gs.add(g.id); gs.add(g.name); }
+        for (TabsPanel.TabGroup g : tabsPanel.groups) { gs.add(g.id); gs.add(g.name); }
         outState.putStringArrayList("groups", gs);
         for (int i = 0; i < tabs.size(); i++) {
             Tab t = tabs.get(i);
             Bundle state = new Bundle();
-            t.web.saveState(state);
+            if (t.saved != null) state = t.saved;
+            else t.web.saveState(state);
             outState.putBundle(STATE_TAB + i, state);
             outState.putString(STATE_TITLE + i, t.title);
             outState.putString(STATE_URL + i, t.url);
