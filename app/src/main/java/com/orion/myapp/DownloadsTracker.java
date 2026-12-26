@@ -15,9 +15,9 @@ public final class DownloadsTracker {
     public static final String KEY = "downloads_v1";
     private static final int MAX = 100;
 
-    private final Activity activity;
+    private final android.content.Context activity;
 
-    public DownloadsTracker(Activity activity) {
+    public DownloadsTracker(android.content.Context activity) {
         this.activity = activity;
     }
 

@@ -37,7 +37,8 @@ final class VideoDownloader {
     private final String userAgent;
     private final String referer;
     private final String cookie;
-    private final Map<String, byte[]> keys = new HashMap<>();
+    private final Map<String, byte[]> keys = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final int PARALLEL = 5;
 
     private static final class Seg {
         final String url;
@@ -131,17 +132,35 @@ final class VideoDownloader {
                     done++;
                     l.onProgress(done, total);
                 }
-                for (Seg s : segs) {
-                    checkCancel();
-                    byte[] data = fetchBytes(s.url);
-                    if (s.keyUri != null) {
-                        byte[] iv = s.iv != null ? s.iv : ivFromSeq(s.seq);
-                        data = decrypt(data, keyFor(s.keyUri), iv);
+                // Varios segmentos a la vez, escritos siempre en orden.
+                java.util.concurrent.ExecutorService pool =
+                        java.util.concurrent.Executors.newFixedThreadPool(PARALLEL);
+                try {
+                    java.util.ArrayDeque<java.util.concurrent.Future<byte[]>> window = new java.util.ArrayDeque<>();
+                    int next = 0;
+                    while (next < segs.size() || !window.isEmpty()) {
+                        checkCancel();
+                        while (next < segs.size() && window.size() < PARALLEL) {
+                            final Seg seg = segs.get(next++);
+                            window.add(pool.submit(new java.util.concurrent.Callable<byte[]>() {
+                                @Override public byte[] call() throws IOException {
+                                    return segment(seg);
+                                }
+                            }));
+                        }
+                        byte[] data;
+                        try {
+                            data = window.poll().get();
+                        } catch (java.util.concurrent.ExecutionException e) {
+                            throw new IOException(e.getCause().getMessage());
+                        }
+                        os.write(data);
+                        bytes += data.length;
+                        done++;
+                        l.onProgress(done, total);
                     }
-                    os.write(data);
-                    bytes += data.length;
-                    done++;
-                    l.onProgress(done, total);
+                } finally {
+                    pool.shutdownNow();
                 }
             }
             return out;
@@ -252,6 +271,19 @@ final class VideoDownloader {
         } finally {
             for (android.media.MediaExtractor e : ex) if (e != null) e.release();
             if (muxer != null) try { muxer.release(); } catch (Exception ignored) {}
+        }
+    }
+
+    /** Baja y descifra un segmento; reintenta dos veces si la red falla. */
+    private byte[] segment(Seg s) throws IOException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                byte[] data = fetchBytes(s.url);
+                if (s.keyUri == null) return data;
+                return decrypt(data, keyFor(s.keyUri), s.iv != null ? s.iv : ivFromSeq(s.seq));
+            } catch (IOException e) {
+                if (cancelled || attempt == 3) throw e;
+            }
         }
     }
 

@@ -1491,6 +1491,11 @@ public class MainActivity extends Activity {
                 showFindInPage();
             }
         });
+        sheet.addRow(R.drawable.ic_download, "Descargas en curso", "Pausar, reanudar o cancelar", new Runnable() {
+            @Override public void run() {
+                videos.showActiveDownloads();
+            }
+        });
         sheet.addRow(R.drawable.ic_download, "Guardar como PDF", "Guardar la página actual", new Runnable() {
             @Override public void run() {
                 saveAsPdf();

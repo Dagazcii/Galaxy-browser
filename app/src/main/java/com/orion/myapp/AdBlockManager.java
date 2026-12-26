@@ -71,11 +71,11 @@ public final class AdBlockManager {
     private static final String KEY_SUB_COUNT_PREFIX = "adblock_sub_count_";
 
     private final Activity activity;
-    private final Set<String> hosts = new HashSet<>();
-    private String[] pathKeywords = new String[0];
-    private final AtomicBoolean loaded = new AtomicBoolean(false);
-    private final AtomicBoolean loading = new AtomicBoolean(false);
-    private final AtomicBoolean updating = new AtomicBoolean(false);
+    private static volatile Set<String> hosts = new HashSet<>();
+    private static volatile PathMatcher paths;
+    private static final AtomicBoolean loaded = new AtomicBoolean(false);
+    private static final AtomicBoolean loading = new AtomicBoolean(false);
+    private static final AtomicBoolean updating = new AtomicBoolean(false);
 
     public AdBlockManager(Activity activity) {
         this.activity = activity;
@@ -106,16 +106,14 @@ public final class AdBlockManager {
 
     public int hostCount() {
         int c = prefs().getInt(KEY_HOST_COUNT, 0);
-        if (c > 0) return c;
-        synchronized (hosts) {
-            return hosts.size();
-        }
+        return c > 0 ? c : hosts.size();
     }
 
     public int pathCount() {
         int c = prefs().getInt(KEY_PATH_COUNT, 0);
         if (c > 0) return c;
-        return pathKeywords == null ? 0 : pathKeywords.length;
+        PathMatcher p = paths;
+        return p == null ? 0 : p.size;
     }
 
     public long lastUpdated() {
@@ -128,12 +126,11 @@ public final class AdBlockManager {
             @Override public void run() {
                 try {
                     loadHosts();
-                    pathKeywords = loadPaths();
+                    paths = new PathMatcher(java.util.Arrays.asList(loadPaths()));
                     // Solo escribir conteos si aún no hay actualización online registrada
                     // o si los internos superan lo guardado
-                    int hc;
-                    synchronized (hosts) { hc = hosts.size(); }
-                    int pc = pathKeywords.length;
+                    int hc = hosts.size();
+                                        int pc = paths.size;
                     SharedPreferences.Editor ed = prefs().edit();
                     if (prefs().getInt(KEY_HOST_COUNT, 0) < hc) ed.putInt(KEY_HOST_COUNT, hc);
                     if (prefs().getInt(KEY_PATH_COUNT, 0) < pc) ed.putInt(KEY_PATH_COUNT, pc);
@@ -161,14 +158,13 @@ public final class AdBlockManager {
         if (in == null) return;
         BufferedReader br = new BufferedReader(new InputStreamReader(in, "UTF-8"), 32 * 1024);
         String line;
-        synchronized (hosts) {
-            hosts.clear();
-            while ((line = br.readLine()) != null) {
-                line = line.trim();
-                if (line.isEmpty() || line.startsWith("#")) continue;
-                hosts.add(line.toLowerCase());
-            }
+        Set<String> next = new HashSet<>(128 * 1024);
+        while ((line = br.readLine()) != null) {
+            line = line.trim();
+            if (line.isEmpty() || line.startsWith("#")) continue;
+            next.add(line.toLowerCase());
         }
+        hosts = next;
         br.close();
     }
 
@@ -357,6 +353,28 @@ public final class AdBlockManager {
                         allSources.add(new String[]{ customId(curl), shortenUrl(curl), curl });
                     }
 
+                    java.util.concurrent.ExecutorService pool =
+                            java.util.concurrent.Executors.newFixedThreadPool(4);
+                    java.util.Map<String, java.util.concurrent.Future<String>> downloads = new java.util.HashMap<>();
+                    for (final String[] src : allSources) {
+                        if (!isSubscriptionEnabled(src[0])) continue;
+                        downloads.put(src[0], pool.submit(new java.util.concurrent.Callable<String>() {
+                            @Override public String call() throws Exception {
+                                Exception last = new Exception("sin datos");
+                                for (int u = 2; u < src.length; u++) {
+                                    try {
+                                        String text = downloadText(src[u], src[u]);
+                                        if (text.length() > 100) return text;
+                                    } catch (Exception e) {
+                                        last = e;
+                                    }
+                                }
+                                throw last;
+                            }
+                        }));
+                    }
+                    pool.shutdown();
+                    postProgress(cb, "Estado: descargando listas…");
                     for (String[] src : allSources) {
                         final String id = src[0];
                         final String name = src[1];
@@ -364,17 +382,12 @@ public final class AdBlockManager {
                             postProgress(cb, "Estado: omitiendo " + name + " (desactivada)");
                             continue;
                         }
-                        postProgress(cb, "Estado: descargando " + name + "…");
                         String body = null;
                         Exception last = null;
-                        for (int u = 2; u < src.length; u++) {
-                            try {
-                                body = downloadText(src[u]);
-                                if (body != null && body.length() > 100) break;
-                            } catch (Exception e) {
-                                last = e;
-                                body = null;
-                            }
+                        try {
+                            body = downloads.get(id).get();
+                        } catch (Exception e) {
+                            last = e;
                         }
                         if (body == null) {
                             errors.append(name).append(": ")
@@ -396,7 +409,7 @@ public final class AdBlockManager {
                             if (m.find()) {
                                 String h = m.group(1).toLowerCase();
                                 while (h.startsWith(".")) h = h.substring(1);
-                                if (h.indexOf('.') > 0 && !h.matches("\\d+\\.\\d+\\.\\d+\\.\\d+")) {
+                                if (h.indexOf('.') > 0 && !IPV4.matcher(h).matches()) {
                                     newHosts.add(h);
                                 }
                                 continue;
@@ -432,11 +445,9 @@ public final class AdBlockManager {
                     postProgress(cb, "Estado: guardando " + newHosts.size() + " dominios…");
                     writeLines(internalFile(HOSTS_FILE), newHosts);
                     writeLines(internalFile(PATHS_FILE), newPaths);
-                    synchronized (hosts) {
-                        hosts.clear();
-                        hosts.addAll(newHosts);
-                    }
-                    pathKeywords = newPaths.toArray(new String[0]);
+                    hosts = newHosts;
+                    java.util.List<String> all = new java.util.ArrayList<>(java.util.Arrays.asList(loadPaths()));
+                    paths = new PathMatcher(all);
                     long now = System.currentTimeMillis();
                     prefs().edit()
                             .putLong(KEY_LIST_UPDATED, now)
@@ -475,8 +486,12 @@ public final class AdBlockManager {
         });
     }
 
-    private String downloadText(String urlStr) throws Exception {
+    private static final Pattern IPV4 = Pattern.compile("\\d+\\.\\d+\\.\\d+\\.\\d+");
+
+    /** key identifica la copia guardada; si el servidor responde 304 se reutiliza. */
+    private String downloadText(String urlStr, String key) throws Exception {
         URL url = new URL(urlStr);
+        File cache = internalFile("list_" + Integer.toHexString(key.hashCode()) + ".txt");
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
         conn.setInstanceFollowRedirects(true);
         conn.setConnectTimeout(25000);
@@ -484,6 +499,8 @@ public final class AdBlockManager {
         conn.setRequestMethod("GET");
         conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 OrionBrowser/1.5");
         conn.setRequestProperty("Accept", "text/plain,*/*");
+        String etag = prefs().getString("etag_" + key, null);
+        if (etag != null && cache.exists()) conn.setRequestProperty("If-None-Match", etag);
         conn.connect();
         int code = conn.getResponseCode();
         // Seguir un redirect manual si hace falta
@@ -491,8 +508,18 @@ public final class AdBlockManager {
                 || code == 307 || code == 308) {
             String loc = conn.getHeaderField("Location");
             conn.disconnect();
-            if (loc != null && !loc.isEmpty()) return downloadText(loc);
+            if (loc != null && !loc.isEmpty()) return downloadText(new URL(url, loc).toString(), key);
             throw new Exception("HTTP " + code + " sin Location");
+        }
+        if (code == HttpURLConnection.HTTP_NOT_MODIFIED) {
+            conn.disconnect();
+            try (InputStream saved = new FileInputStream(cache)) {
+                ByteArrayOutputStream copy = new ByteArrayOutputStream();
+                byte[] b = new byte[16 * 1024];
+                int r;
+                while ((r = saved.read(b)) >= 0) copy.write(b, 0, r);
+                return copy.toString("UTF-8");
+            }
         }
         if (code != 200) {
             conn.disconnect();
@@ -514,7 +541,12 @@ public final class AdBlockManager {
             }
         }
         in.close();
+        String newTag = conn.getHeaderField("ETag");
         conn.disconnect();
+        try (FileOutputStream save = new FileOutputStream(cache)) {
+            bos.writeTo(save);
+            prefs().edit().putString("etag_" + key, newTag).apply();
+        }
         return bos.toString("UTF-8");
     }
 
@@ -559,25 +591,18 @@ public final class AdBlockManager {
         host = host.toLowerCase();
         path = path.toLowerCase();
         if (hostMatched(host)) return true;
-        if (pathKeywords != null) {
-            for (String pat : pathKeywords) {
-                if (path.contains(pat)) return true;
-            }
-        }
-        return false;
+        PathMatcher p = paths;
+        return p != null && p.matches(path);
     }
 
     private boolean hostMatched(String host) {
-        synchronized (hosts) {
-            if (hosts.isEmpty()) return false;
-            if (hosts.contains(host)) return true;
-            int idx = host.indexOf('.');
-            while (idx >= 0 && idx < host.length() - 1) {
-                String parent = host.substring(idx + 1);
-                if (hosts.contains(parent)) return true;
-                idx = host.indexOf('.', idx + 1);
-            }
-            return false;
+        Set<String> set = hosts;
+        if (set.contains(host)) return true;
+        int idx = host.indexOf('.');
+        while (idx >= 0 && idx < host.length() - 1) {
+            if (set.contains(host.substring(idx + 1))) return true;
+            idx = host.indexOf('.', idx + 1);
         }
+        return false;
     }
 }

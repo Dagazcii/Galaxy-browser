@@ -18,10 +18,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class CosmeticFilterManager {
 
     private final Activity activity;
-    private final List<String> general = new ArrayList<>();
-    private final Map<String, List<String>> byDomain = new HashMap<>();
-    private final AtomicBoolean loaded = new AtomicBoolean(false);
-    private final AtomicBoolean loading = new AtomicBoolean(false);
+    private static final List<String> general = new ArrayList<>();
+    private static final Map<String, List<String>> byDomain = new HashMap<>();
+    private static final AtomicBoolean loaded = new AtomicBoolean(false);
+    private static final AtomicBoolean loading = new AtomicBoolean(false);
 
     public CosmeticFilterManager(Activity activity) {
         this.activity = activity;
@@ -34,6 +34,8 @@ public final class CosmeticFilterManager {
                 try {
                     loadGeneral();
                     loadDomain();
+                    // El bloque grande se prepara una sola vez, fuera del hilo de la pantalla.
+                    generalJs = styleJs("orion-cosmetic", general);
                 } catch (Exception ignored) {
                 } finally {
                     loaded.set(true);
@@ -75,28 +77,31 @@ public final class CosmeticFilterManager {
     }
 
     // Caché del script ya generado por sitio (evita reconstruir ~8000 selectores en cada página).
-    private final Map<String, String> jsCache = new java.util.LinkedHashMap<String, String>(16, 0.75f, true) {
-        @Override protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
-            return size() > 32;
-        }
-    };
+    private static volatile String generalJs;
 
     public void inject(WebView web, String pageUrl) {
         if (web == null) return;
         if (!loaded.get()) { ensureLoadedAsync(); return; }
-        String host = hostOf(pageUrl);
-        String js = jsCache.get(host);
-        if (js == null) {
-            String css = buildCss(pageUrl);
-            if (css.isEmpty()) return;
-            String escaped = css.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "");
-            js = "(function(){try{var id='orion-cosmetic';var old=document.getElementById(id);"
-                    + "if(old)old.remove();var st=document.createElement('style');st.id=id;"
-                    + "st.type='text/css';st.appendChild(document.createTextNode(\"" + escaped + "\"));"
-                    + "(document.head||document.documentElement).appendChild(st);}catch(e){}})();";
-            jsCache.put(host, js);
+        if (generalJs != null) web.evaluateJavascript(generalJs, null);
+        List<String> extra = new ArrayList<>();
+        String h = hostOf(pageUrl);
+        while (h.contains(".")) {
+            List<String> list = byDomain.get(h);
+            if (list != null) extra.addAll(list);
+            h = h.substring(h.indexOf('.') + 1);
         }
-        web.evaluateJavascript(js, null);
+        if (!extra.isEmpty()) web.evaluateJavascript(styleJs("orion-cosmetic-site", extra), null);
+    }
+
+    private static String styleJs(String id, List<String> selectors) {
+        StringBuilder css = new StringBuilder();
+        for (int i = 0; i < selectors.size() && i < 12000; i++) {
+            css.append(selectors.get(i)).append("{display:none!important;}\n");
+        }
+        return "(function(){try{if(document.getElementById('" + id + "'))return;"
+                + "var st=document.createElement('style');st.id='" + id + "';"
+                + "st.appendChild(document.createTextNode(" + org.json.JSONObject.quote(css.toString()) + "));"
+                + "(document.head||document.documentElement).appendChild(st);}catch(e){}})();";
     }
 
     private static String hostOf(String pageUrl) {
@@ -108,34 +113,5 @@ public final class CosmeticFilterManager {
         }
     }
 
-    private String buildCss(String pageUrl) {
-        StringBuilder sb = new StringBuilder();
-        List<String> sels = new ArrayList<>(general);
-        try {
-            String host = android.net.Uri.parse(pageUrl == null ? "" : pageUrl).getHost();
-            if (host != null) {
-                host = host.toLowerCase();
-                // match domain and parent domains
-                String h = host;
-                while (h != null && !h.isEmpty()) {
-                    List<String> extra = byDomain.get(h);
-                    if (extra != null) sels.addAll(extra);
-                    int i = h.indexOf('.');
-                    if (i < 0) break;
-                    h = h.substring(i + 1);
-                    if (!h.contains(".")) break;
-                }
-            }
-        } catch (Exception ignored) {
-        }
-        // Batch to avoid huge style sheets issues - still one block
-        int n = 0;
-        for (String s : sels) {
-            if (s == null || s.isEmpty()) continue;
-            sb.append(s).append("{display:none!important;}\n");
-            n++;
-            if (n >= 12000) break;
-        }
-        return sb.toString();
-    }
+
 }

@@ -237,6 +237,7 @@ final class VideoController {
                 .show();
 
         final Handler ui = new Handler(Looper.getMainLooper());
+        DownloadService.hold(a);
         a.io.execute(new Runnable() {
             @Override public void run() {
                 dl.run(url, outDir, baseName, new VideoDownloader.Listener() {
@@ -252,6 +253,7 @@ final class VideoController {
                         ui.post(new Runnable() {
                             @Override public void run() {
                                 dlg.dismiss();
+                                DownloadService.release(a.getApplicationContext());
                                 registerCompleted(file, url);
                                 a.toast("Video guardado: " + file.getName());
                             }
@@ -261,6 +263,7 @@ final class VideoController {
                         ui.post(new Runnable() {
                             @Override public void run() {
                                 dlg.dismiss();
+                                DownloadService.release(a.getApplicationContext());
                                 a.toast(message);
                             }
                         });
@@ -287,6 +290,10 @@ final class VideoController {
     // Encola la descarga en DownloadManager, con cookies y referer de la página de origen.
     void enqueueDownload(String url, String userAgent, String contentDisposition,
                                  String mimeType, String referer) {
+        if (url != null && (url.startsWith("blob:") || url.startsWith("data:"))) {
+            saveLocal(url, contentDisposition, mimeType);
+            return;
+        }
         if (url == null || !(url.startsWith("http://") || url.startsWith("https://"))) {
             a.toast("Este archivo no se puede descargar directamente");
             return;
@@ -320,27 +327,143 @@ final class VideoController {
                     new Runnable() { @Override public void run() { a.toast("Sin permiso para guardar"); } });
             return;
         }
-        try {
-            DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
-            req.setTitle(fileName);
-            if (mimeType != null) req.setMimeType(mimeType);
-            req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
-            String cookie = CookieManager.getInstance().getCookie(url);
-            if (cookie != null) req.addRequestHeader("Cookie", cookie);
-            if (userAgent != null) req.addRequestHeader("User-Agent", userAgent);
-            if (referer != null && !referer.isEmpty()) req.addRequestHeader("Referer", referer);
-            DownloadManager dm = (DownloadManager) a.getSystemService(MainActivity.DOWNLOAD_SERVICE);
-            if (dm == null) {
-                a.toast("El gestor de descargas no está disponible");
-                return;
-            }
-            long id = dm.enqueue(req);
-            a.downloads.add(fileName, url, id);
-            a.toast("Descargando " + fileName);
-        } catch (IllegalStateException | IllegalArgumentException | SecurityException e) {
-            a.toast("No se pudo iniciar la descarga");
+        if (Build.VERSION.SDK_INT >= 33) {
+            // Si se niega, la descarga sigue y se controla desde el menú.
+            Runnable go = new Runnable() { @Override public void run() {
+                startEngine(url, userAgent, mimeType, referer, fileName);
+            } };
+            a.withPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, false, go, go);
+        } else {
+            startEngine(url, userAgent, mimeType, referer, fileName);
         }
+    }
+
+    private void startEngine(String url, String ua, String mime, String referer, String fileName) {
+        DownloadService.add(a, url, safeName(fileName), mime, ua,
+                referer == null || referer.isEmpty() ? null : referer,
+                CookieManager.getInstance().getCookie(url));
+        a.toast("Descargando " + fileName);
+    }
+
+    private static String safeName(String name) {
+        String n = name == null ? "" : name.replaceAll("[\\\\/:*?\"<>|\\x00-\\x1f]", "_").trim();
+        return n.isEmpty() || n.startsWith(".") ? "archivo" + n : n;
+    }
+
+    /** Lista de descargas en curso o en pausa, con sus controles. */
+    void showActiveDownloads() {
+        final List<DownloadService.Job> list = DownloadService.list(a);
+        if (list.isEmpty()) {
+            a.toast("No hay descargas en curso");
+            return;
+        }
+        String[] labels = new String[list.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = list.get(i).name + "\n" + list.get(i).status();
+        new AlertDialog.Builder(a).setTitle("Descargas en curso")
+                .setItems(labels, new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) {
+                        final DownloadService.Job j = list.get(w);
+                        new AlertDialog.Builder(a).setTitle(j.name)
+                                .setPositiveButton(j.token != null ? "Pausar" : "Reanudar",
+                                        new DialogInterface.OnClickListener() {
+                                            @Override public void onClick(DialogInterface d2, int w2) {
+                                                DownloadService.toggle(a, j);
+                                            }
+                                        })
+                                .setNegativeButton("Cancelar descarga", new DialogInterface.OnClickListener() {
+                                    @Override public void onClick(DialogInterface d2, int w2) {
+                                        DownloadService.cancel(a, j);
+                                    }
+                                })
+                                .setNeutralButton("Volver", null)
+                                .show();
+                    }
+                })
+                .show();
+    }
+
+    // ---------- blob: y data: ----------
+
+    private void saveLocal(final String url, final String disposition, final String mime) {
+        if (Build.VERSION.SDK_INT < 29 && a.checkSelfPermission("android.permission.WRITE_EXTERNAL_STORAGE")
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            a.withPermissions(new String[]{"android.permission.WRITE_EXTERNAL_STORAGE"}, false,
+                    new Runnable() { @Override public void run() { saveLocal(url, disposition, mime); } },
+                    new Runnable() { @Override public void run() { a.toast("Sin permiso para guardar"); } });
+            return;
+        }
+        if (url.startsWith("data:")) {
+            writeData(url, disposition, mime);
+            return;
+        }
+        // La página lee su propio blob y lo dejamos en una variable que consultamos.
+        final android.webkit.WebView web = a.cur().web;
+        final String key = "__orion" + System.nanoTime();
+        web.evaluateJavascript("(function(){fetch(" + org.json.JSONObject.quote(url) + ").then(function(r){"
+                + "return r.blob()}).then(function(b){if(b.size>52428800){window." + key + "='big';return}"
+                + "var f=new FileReader();f.onload=function(){window." + key + "=f.result};f.readAsDataURL(b)})"
+                + ".catch(function(){window." + key + "='error'})})()", null);
+        final Handler ui = new Handler(Looper.getMainLooper());
+        ui.postDelayed(new Runnable() {
+            int tries;
+            @Override public void run() {
+                final Runnable self = this;
+                web.evaluateJavascript("window." + key + "||''", new android.webkit.ValueCallback<String>() {
+                    @Override public void onReceiveValue(String json) {
+                        String v;
+                        try {
+                            v = new org.json.JSONArray("[" + json + "]").getString(0);
+                        } catch (Exception e) {
+                            v = "";
+                        }
+                        if (v.startsWith("data:")) {
+                            web.evaluateJavascript("delete window." + key, null);
+                            writeData(v, disposition, mime);
+                        } else if (v.equals("big")) {
+                            a.toast("Archivo demasiado grande (máximo 50 MB)");
+                        } else if (v.equals("error") || ++tries > 60) {
+                            a.toast("La página no dejó leer el archivo");
+                        } else {
+                            ui.postDelayed(self, 500);
+                        }
+                    }
+                });
+            }
+        }, 300);
+    }
+
+    private void writeData(final String data, String disposition, String declared) {
+        final int comma = data.indexOf(',');
+        if (comma < 0) {
+            a.toast("Archivo no válido");
+            return;
+        }
+        String header = data.substring(5, comma);
+        String type = header.split(";", 2)[0];
+        final String mime = type.isEmpty() ? declared : type;
+        final boolean base64 = header.endsWith(";base64");
+        final String name = safeName(URLUtil.guessFileName("https://local/descarga", disposition, mime));
+        a.io.execute(new Runnable() {
+            @Override public void run() {
+                File temp = new File(a.getCacheDir(), "data_" + System.nanoTime());
+                try {
+                    byte[] bytes = base64 ? android.util.Base64.decode(data.substring(comma + 1), android.util.Base64.DEFAULT)
+                            : Uri.decode(data.substring(comma + 1)).getBytes("UTF-8");
+                    try (java.io.FileOutputStream out = new java.io.FileOutputStream(temp)) {
+                        out.write(bytes);
+                    }
+                    final File file = DownloadService.publish(temp, name);
+                    a.runOnUiThread(new Runnable() {
+                        @Override public void run() { DownloadService.register(a, file, "", mime); }
+                    });
+                } catch (Exception e) {
+                    temp.delete();
+                    a.runOnUiThread(new Runnable() {
+                        @Override public void run() { a.toast("No se pudo guardar el archivo"); }
+                    });
+                }
+            }
+        });
     }
 
     // ---------- Video a pantalla completa ----------
